@@ -124,13 +124,26 @@ void DisplayCaptureSessionManager::showTabPicker(WebPageProxy& requestingPage, U
         previousPicker->cancel();
     ASSERT(!m_tabCapturePicker);
 
-    m_tabCapturePicker = TabCapturePicker::create(requestingPage, origin, [request = Ref { request }, completionHandler = WTF::move(completionHandler)](auto&& pickedPage) mutable {
-        DisplayCaptureSessionManager::singleton().m_tabCapturePicker = nullptr;
-        if (!pickedPage) {
+    m_tabCapturePicker = TabCapturePicker::create(requestingPage, origin, [request = Ref { request }, completionHandler = WTF::move(completionHandler)](auto outcome, RefPtr<WebPageProxy>&& pickedPage) mutable {
+        auto& manager = DisplayCaptureSessionManager::singleton();
+        manager.m_tabCapturePicker = nullptr;
+        switch (outcome) {
+        case TabCapturePicker::Outcome::Cancelled:
             completionHandler(std::nullopt);
             return;
+        case TabCapturePicker::Outcome::TabPicked:
+            manager.startTabCapture(request, *pickedPage, WTF::move(completionHandler));
+            return;
+        case TabCapturePicker::Outcome::WindowOrScreenRequested: {
+            RefPtr requestingPage = request->page();
+            if (!requestingPage) {
+                completionHandler(std::nullopt);
+                return;
+            }
+            manager.showWindowOrScreenPicker(*requestingPage, WTF::move(completionHandler));
+            return;
         }
-        DisplayCaptureSessionManager::singleton().startTabCapture(request, *pickedPage, WTF::move(completionHandler));
+        }
     });
     if (RefPtr picker = m_tabCapturePicker)
         picker->start();
