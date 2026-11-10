@@ -28,6 +28,7 @@
 #if HAVE(SCREEN_CAPTURE_KIT)
 
 #include <WebCore/CaptureDevice.h>
+#include <WebCore/IntSize.h>
 #include <wtf/Function.h>
 #include <wtf/Noncopyable.h>
 #include <wtf/RetainPtr.h>
@@ -73,8 +74,11 @@ public:
     SCContentFilter* contentFilter() const { return m_filter.get(); }
     const String& deviceID() const { return m_deviceID; }
     CaptureDevice::DeviceType deviceType() const { return m_deviceType; }
+    // Size in pixels given when requesting the capture, for content filters that do not know it, like the one of a window that was just created.
+    std::optional<IntSize> requestedContentSize() const { return m_requestedContentSize; }
 
     void setFilter(RetainPtr<SCContentFilter>&& filter) { m_filter = WTF::move(filter); }
+    void setRequestedContentSize(std::optional<IntSize> size) { m_requestedContentSize = size; }
 
 private:
     ScreenCaptureKitSelection(RetainPtr<SCContentFilter>&& filter, String&& deviceID, CaptureDevice::DeviceType deviceType, EventHandler&& eventHandler)
@@ -88,6 +92,7 @@ private:
     RetainPtr<SCContentFilter> m_filter;
     const String m_deviceID;
     const CaptureDevice::DeviceType m_deviceType { CaptureDevice::DeviceType::Unknown };
+    std::optional<IntSize> m_requestedContentSize;
     EventHandler m_eventHandler;
     bool m_isMuted { false };
 };

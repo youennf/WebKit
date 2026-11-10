@@ -28,6 +28,7 @@
 #if HAVE(WINDOW_CAPTURE)
 
 #include "TabCaptureWindowIdentifier.h"
+#include <WebCore/IntSize.h>
 #include <wtf/NativePromise.h>
 #include <wtf/RefCountedAndCanMakeWeakPtr.h>
 #include <wtf/RetainPtr.h>
@@ -48,6 +49,8 @@ public:
 
     TabCaptureWindowIdentifier identifier() const { return m_identifier; }
     uint32_t windowID() const;
+    // ScreenCaptureKit does not know the size of a window that was just created.
+    WebCore::IntSize pixelSize() const;
     Ref<GenericNonExclusivePromise> readyPromise() const { return m_readyPromiseProducer.promise(); }
 
     void invalidate();

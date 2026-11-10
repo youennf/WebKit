@@ -160,7 +160,7 @@ void ScreenCaptureKitSharingSessionManager::cancelGetDisplayMediaPrompt()
         cancelPicking();
 }
 
-void ScreenCaptureKitSharingSessionManager::selectWindowForCapture(uint32_t windowID, CompletionHandler<void(std::optional<CaptureDevice>)>&& completionHandler, ScreenCaptureKitSelection::EventHandler&& eventHandler)
+void ScreenCaptureKitSharingSessionManager::selectWindowForCapture(uint32_t windowID, std::optional<IntSize> contentSize, CompletionHandler<void(std::optional<CaptureDevice>)>&& completionHandler, ScreenCaptureKitSelection::EventHandler&& eventHandler)
 {
 #if HAVE(WINDOW_CAPTURE)
     ASSERT(isMainThread());
@@ -190,8 +190,8 @@ void ScreenCaptureKitSharingSessionManager::selectWindowForCapture(uint32_t wind
     m_completionHandler = WTF::move(completionHandler);
     ++m_requestCount;
 
-    auto lookupBlock = makeBlockPtr([weakThis = WeakPtr { *this }, windowID, requestCount = m_requestCount, eventHandler = WTF::move(eventHandler)](SCShareableContent *content, NSError *error) mutable {
-        callOnMainThread([weakThis = WTF::move(weakThis), windowID, content = retainPtr(content), error = retainPtr(error), requestCount, eventHandler = WTF::move(eventHandler)] mutable {
+    auto lookupBlock = makeBlockPtr([weakThis = WeakPtr { *this }, windowID, contentSize, requestCount = m_requestCount, eventHandler = WTF::move(eventHandler)](SCShareableContent *content, NSError *error) mutable {
+        callOnMainThread([weakThis = WTF::move(weakThis), windowID, contentSize, content = retainPtr(content), error = retainPtr(error), requestCount, eventHandler = WTF::move(eventHandler)] mutable {
             RefPtr protectedThis = weakThis;
             if (!protectedThis || protectedThis->m_requestCount != requestCount)
                 return;
@@ -216,7 +216,7 @@ void ScreenCaptureKitSharingSessionManager::selectWindowForCapture(uint32_t wind
                 }
 
                 return adoptNS([PAL::allocSCContentFilterInstance() initWithDesktopIndependentWindow:targetWindow]);
-            }(), IsTab::Yes, WTF::move(eventHandler));
+            }(), IsTab::Yes, contentSize, WTF::move(eventHandler));
         });
     });
 
@@ -235,6 +235,7 @@ void ScreenCaptureKitSharingSessionManager::selectWindowForCapture(uint32_t wind
     m_watchdogTimer->startOneShot(selectWatchdogInterval);
 #else
     UNUSED_PARAM(windowID);
+    UNUSED_PARAM(contentSize);
     UNUSED_PARAM(eventHandler);
     completionHandler(std::nullopt);
 #endif
@@ -259,7 +260,7 @@ void ScreenCaptureKitSharingSessionManager::cancelPicking()
     completionHandler(std::nullopt);
 }
 
-void ScreenCaptureKitSharingSessionManager::completeDeviceSelection(SCContentFilter* contentFilter, IsTab isTab, ScreenCaptureKitSelection::EventHandler&& eventHandler)
+void ScreenCaptureKitSharingSessionManager::completeDeviceSelection(SCContentFilter* contentFilter, IsTab isTab, std::optional<IntSize> requestedContentSize, ScreenCaptureKitSelection::EventHandler&& eventHandler)
 {
     m_watchdogTimer = nullptr;
 
@@ -305,6 +306,7 @@ void ScreenCaptureKitSharingSessionManager::completeDeviceSelection(SCContentFil
 #endif
 
     m_pendingContentSelection = ScreenCaptureKitSelection::create(contentFilter, String { device->persistentId() }, device->type(), WTF::move(eventHandler));
+    m_pendingContentSelection->setRequestedContentSize(requestedContentSize);
 
     auto completionHandler = std::exchange(m_completionHandler, nullptr);
     completionHandler(device);

@@ -101,7 +101,8 @@ public:
     void captureSourceWasDestroyedWithoutSession();
 
     WEBCORE_EXPORT void promptForGetDisplayMedia(DisplayCapturePromptType, CompletionHandler<void(std::optional<CaptureDevice>)>&&);
-    WEBCORE_EXPORT void selectWindowForCapture(uint32_t windowID, CompletionHandler<void(std::optional<CaptureDevice>)>&&, ScreenCaptureKitSelection::EventHandler&&);
+    // The content size, in pixels, is for windows whose content filter does not know it yet, like a window that was just created.
+    WEBCORE_EXPORT void selectWindowForCapture(uint32_t windowID, std::optional<IntSize> contentSize, CompletionHandler<void(std::optional<CaptureDevice>)>&&, ScreenCaptureKitSelection::EventHandler&&);
     WEBCORE_EXPORT void cancelGetDisplayMediaPrompt();
 
 private:
@@ -109,7 +110,7 @@ private:
 
     void cleanupAllSessions();
     enum class IsTab : bool { No, Yes };
-    void completeDeviceSelection(SCContentFilter*, IsTab = IsTab::No, ScreenCaptureKitSelection::EventHandler&& = { });
+    void completeDeviceSelection(SCContentFilter*, IsTab = IsTab::No, std::optional<IntSize> requestedContentSize = { }, ScreenCaptureKitSelection::EventHandler&& = { });
 
     bool promptWithSCContentSharingPicker(DisplayCapturePromptType);
 

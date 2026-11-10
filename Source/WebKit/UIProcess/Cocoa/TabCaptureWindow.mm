@@ -102,6 +102,13 @@ uint32_t TabCaptureWindow::windowID() const
     return static_cast<uint32_t>([m_window windowNumber]);
 }
 
+WebCore::IntSize TabCaptureWindow::pixelSize() const
+{
+    NSSize size = [m_window frame].size;
+    CGFloat scale = [m_window backingScaleFactor];
+    return { static_cast<int>(std::round(size.width * scale)), static_cast<int>(std::round(size.height * scale)) };
+}
+
 void TabCaptureWindow::attachLayer(WebPageProxy& page)
 {
     RefPtr drawingArea = dynamicDowncast<RemoteLayerTreeDrawingAreaProxy>(page.drawingArea());

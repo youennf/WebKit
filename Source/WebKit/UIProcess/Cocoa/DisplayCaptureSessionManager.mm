@@ -150,20 +150,21 @@ void DisplayCaptureSessionManager::startTabCapture(UserMediaPermissionRequestPro
         return;
     }
 
-    auto windowID = window->windowID();
     auto tabCaptureWindowIdentifier = window->identifier();
     Ref readyPromise = window->readyPromise();
+    WeakPtr weakWindow = *window;
     request.setTabCaptureWindow(window.releaseNonNull());
 
-    readyPromise->whenSettled(RunLoop::mainSingleton(), [request = Ref { request }, windowID, tabCaptureWindowIdentifier, completionHandler = WTF::move(completionHandler)](auto&& result) mutable {
+    readyPromise->whenSettled(RunLoop::mainSingleton(), [request = Ref { request }, weakWindow = WTF::move(weakWindow), tabCaptureWindowIdentifier, completionHandler = WTF::move(completionHandler)](auto&& result) mutable {
         if (!result) {
             RELEASE_LOG_ERROR(WebRTC, "DisplayCaptureSessionManager::startTabCapture - the tab capture window has no content; aborting.");
             completionHandler(std::nullopt);
             return;
         }
 
+        RefPtr window = weakWindow;
         RefPtr requestingPage = request->page();
-        if (!requestingPage) {
+        if (!window || !requestingPage) {
             completionHandler(std::nullopt);
             return;
         }
@@ -174,7 +175,7 @@ void DisplayCaptureSessionManager::startTabCapture(UserMediaPermissionRequestPro
         auto& manager = DisplayCaptureSessionManager::singleton();
         ++manager.m_tabCaptures.add(tabCaptureWindowIdentifier, TabCaptures { }).iterator->value.count;
         manager.updateTabCaptureWindowMutedState(tabCaptureWindowIdentifier);
-        gpuProcess->selectWindowForCapture(windowID, tabCaptureWindowIdentifier, [completionHandler = WTF::move(completionHandler), tabCaptureWindowIdentifier](auto&& device) mutable {
+        gpuProcess->selectWindowForCapture(window->windowID(), window->pixelSize(), tabCaptureWindowIdentifier, [completionHandler = WTF::move(completionHandler), tabCaptureWindowIdentifier](auto&& device) mutable {
             if (!device)
                 DisplayCaptureSessionManager::singleton().tabCaptureDidEnd(tabCaptureWindowIdentifier, false);
             completionHandler(WTF::move(device));

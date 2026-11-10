@@ -523,9 +523,9 @@ void GPUProcessProxy::promptForGetDisplayMedia(WebCore::DisplayCapturePromptType
     sendWithAsyncReply(Messages::GPUProcess::PromptForGetDisplayMedia { type }, WTF::move(completionHandler));
 }
 
-void GPUProcessProxy::selectWindowForCapture(uint32_t windowID, TabCaptureWindowIdentifier tabCaptureWindowIdentifier, CompletionHandler<void(std::optional<WebCore::CaptureDevice>)>&& completionHandler)
+void GPUProcessProxy::selectWindowForCapture(uint32_t windowID, std::optional<WebCore::IntSize> contentSize, TabCaptureWindowIdentifier tabCaptureWindowIdentifier, CompletionHandler<void(std::optional<WebCore::CaptureDevice>)>&& completionHandler)
 {
-    sendWithAsyncReply(Messages::GPUProcess::SelectWindowForCapture { windowID, tabCaptureWindowIdentifier }, WTF::move(completionHandler));
+    sendWithAsyncReply(Messages::GPUProcess::SelectWindowForCapture { windowID, contentSize, tabCaptureWindowIdentifier }, WTF::move(completionHandler));
 }
 
 void GPUProcessProxy::cancelGetDisplayMediaPrompt()

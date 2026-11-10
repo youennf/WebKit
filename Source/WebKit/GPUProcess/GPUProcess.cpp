@@ -1124,7 +1124,7 @@ void GPUProcess::promptForGetDisplayMedia(WebCore::DisplayCapturePromptType type
     WebCore::ScreenCaptureKitSharingSessionManager::singleton().promptForGetDisplayMedia(type, WTF::move(completionHandler));
 }
 
-void GPUProcess::selectWindowForCapture(uint32_t windowID, TabCaptureWindowIdentifier tabCaptureWindowIdentifier, CompletionHandler<void(std::optional<WebCore::CaptureDevice>)>&& completionHandler)
+void GPUProcess::selectWindowForCapture(uint32_t windowID, std::optional<WebCore::IntSize> contentSize, TabCaptureWindowIdentifier tabCaptureWindowIdentifier, CompletionHandler<void(std::optional<WebCore::CaptureDevice>)>&& completionHandler)
 {
     // The UI process lets the captured page be hidden while all the captures of its window are muted.
     auto eventHandler = [tabCaptureWindowIdentifier, isMuted = false](auto event) mutable {
@@ -1140,7 +1140,7 @@ void GPUProcess::selectWindowForCapture(uint32_t windowID, TabCaptureWindowIdent
             return;
         }
     };
-    WebCore::ScreenCaptureKitSharingSessionManager::singleton().selectWindowForCapture(windowID, WTF::move(completionHandler), WTF::move(eventHandler));
+    WebCore::ScreenCaptureKitSharingSessionManager::singleton().selectWindowForCapture(windowID, contentSize, WTF::move(completionHandler), WTF::move(eventHandler));
 }
 
 void GPUProcess::cancelGetDisplayMediaPrompt()
