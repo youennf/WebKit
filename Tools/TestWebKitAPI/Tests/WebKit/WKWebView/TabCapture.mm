@@ -41,6 +41,9 @@ class TabCaptureTest : public testing::Test {
 public:
     void SetUp() override
     {
+        // Host the window of the captured tab far off screen rather than on a virtual display.
+        [[NSUserDefaults standardUserDefaults] setBool:YES forKey:@"WebKitTabCaptureUsesOffscreenWindow"];
+
         m_configuration = adoptNS([[WKWebViewConfiguration alloc] init]);
         RetainPtr preferences = [m_configuration preferences];
         [preferences _setMediaCaptureRequiresSecureConnection:NO];
@@ -55,6 +58,7 @@ public:
     {
         for (auto& webView : m_capturingWebViews)
             [webView _setTabPickedForGetDisplayMediaForTesting:nil];
+        [[NSUserDefaults standardUserDefaults] removeObjectForKey:@"WebKitTabCaptureUsesOffscreenWindow"];
     }
 
 protected:

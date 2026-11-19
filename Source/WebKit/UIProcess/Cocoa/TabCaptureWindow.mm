@@ -237,7 +237,12 @@ static RetainPtr<NSWindow> createOffscreenWindow(NSPoint origin)
 RefPtr<TabCaptureWindow> TabCaptureWindow::create(WebPageProxy& page)
 {
     NSPoint windowOrigin = NSMakePoint(offscreenCoordinate, offscreenCoordinate);
-    RetainPtr virtualDisplay = createVirtualDisplayForWebView(page.cocoaView().get(), page.obscuredContentInsets(), windowOrigin);
+    RetainPtr<CGVirtualDisplay> virtualDisplay;
+    // To compare both approaches, the WebKitTabCaptureUsesOffscreenWindow default keeps the window far off screen.
+    if ([[NSUserDefaults standardUserDefaults] boolForKey:@"WebKitTabCaptureUsesOffscreenWindow"])
+        RELEASE_LOG(WebRTC, "TabCaptureWindow::create - WebKitTabCaptureUsesOffscreenWindow is set; not using a virtual display.");
+    else
+        virtualDisplay = createVirtualDisplayForWebView(page.cocoaView().get(), page.obscuredContentInsets(), windowOrigin);
 
     RetainPtr window = createOffscreenWindow(windowOrigin);
     if (!window)
