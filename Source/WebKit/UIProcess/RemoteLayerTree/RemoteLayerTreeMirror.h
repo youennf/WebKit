@@ -92,6 +92,9 @@ public:
 
     void copyGeometryFromPrimaryTree();
 
+    // The geometry of the mirror layer is only updated with transactions, but its flipping also depends on its superlayer.
+    void updateLayerFrom(const RemoteLayerTreeHost& primaryHost);
+
     void processDidTerminate(WebCore::ProcessIdentifier, const RemoteLayerTreeHost& primaryHost);
     void processDidLeavePage(WebCore::ProcessIdentifier);
 
@@ -99,7 +102,6 @@ private:
     void copyContentsFromPrimaryLayer(WebCore::PlatformLayerIdentifier, const RemoteLayerTreeHost& primaryHost);
     void copyAnimationsFromPrimaryLayer(WebCore::PlatformLayerIdentifier, const RemoteLayerTreeHost& primaryHost);
     void copyPresentationModifiersFromPrimaryLayer(WebCore::PlatformLayerIdentifier, const RemoteLayerTreeHost& primaryHost);
-    void updateLayerFrom(const RemoteLayerTreeHost& primaryHost);
     void updateThreadSafeLayers(const RemoteLayerTreeHost& primaryHost);
 
     RemoteLayerTreeHost m_host;

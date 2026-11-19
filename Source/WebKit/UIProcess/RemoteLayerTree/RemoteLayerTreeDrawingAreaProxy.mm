@@ -901,8 +901,12 @@ bool RemoteLayerTreeDrawingAreaProxy::isMirrorLayer(CALayer *layer) const
 
 void RemoteLayerTreeDrawingAreaProxy::mirrorDidEnterLayerTree()
 {
-    if (m_mirror && m_remoteLayerTreeHost)
-        m_mirror->copyAnimationsFromPrimaryTree(*m_remoteLayerTreeHost);
+    if (!m_mirror || !m_remoteLayerTreeHost)
+        return;
+
+    m_mirror->copyAnimationsFromPrimaryTree(*m_remoteLayerTreeHost);
+    // The flipping of the mirror layer depends on its new superlayer.
+    m_mirror->updateLayerFrom(*m_remoteLayerTreeHost);
 }
 
 void RemoteLayerTreeDrawingAreaProxy::updateMirrorGeometry()
