@@ -144,6 +144,9 @@ WebCore::IntSize TabCaptureWindow::pixelSize() const
 
 void TabCaptureWindow::attachLayer(WebPageProxy& page)
 {
+    // The mirror of the previous drawing area, if any, has no content anymore.
+    [std::exchange(m_layer, nullptr) removeFromSuperlayer];
+
     RefPtr drawingArea = dynamicDowncast<RemoteLayerTreeDrawingAreaProxy>(page.drawingArea());
     if (!drawingArea) {
         RELEASE_LOG_ERROR(WebRTC, "TabCaptureWindow::attachLayer - drawing area is not a RemoteLayerTreeDrawingAreaProxy; mirror unavailable.");
@@ -178,6 +181,8 @@ void TabCaptureWindow::attachLayer(WebPageProxy& page)
         if (protectedThis->m_readyPromiseProducer.isNothing())
             protectedThis->m_readyPromiseProducer.resolve();
 
+        // The mirror goes away with its drawing area, for instance when a navigation swaps processes.
+        // The page then has a new drawing area, which needs its own mirror.
         // detachFromPage() disconnects m_mirrorRequest before disabling the mirror, so this only runs when the mirror goes away on its own.
         result->invalidationPromise->whenSettled(RunLoop::mainSingleton(), [weakThis] {
             RefPtr protectedThis = weakThis;
@@ -188,8 +193,14 @@ void TabCaptureWindow::attachLayer(WebPageProxy& page)
             if (protectedThis->isInvalidated())
                 return;
 
-            RELEASE_LOG(WebRTC, "TabCaptureWindow::attachLayer - the mirror of the page layer tree went away, closing the window to stop capture.");
-            protectedThis->invalidate();
+            RefPtr page = protectedThis->m_page;
+            if (!page) {
+                protectedThis->invalidate();
+                return;
+            }
+
+            RELEASE_LOG(WebRTC, "TabCaptureWindow::attachLayer - mirror went away; attaching a new one.");
+            protectedThis->attachLayer(*page);
         })->track(protectedThis->m_mirrorRequest);
     })->track(m_mirrorRequest);
 }
