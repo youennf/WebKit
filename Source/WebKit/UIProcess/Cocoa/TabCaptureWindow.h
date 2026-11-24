@@ -35,6 +35,8 @@
 #include <wtf/TZoneMalloc.h>
 #include <wtf/WeakPtr.h>
 
+OBJC_CLASS NSObject;
+OBJC_CLASS NSTimer;
 OBJC_CLASS NSWindow;
 
 namespace WebKit {
@@ -66,6 +68,9 @@ private:
     TabCaptureWindow(WebPageProxy&, RetainPtr<NSWindow>&&);
 
     void attachLayer(WebPageProxy&);
+    void installCursorOverlay();
+    void removeCursorOverlay();
+    void updateCursor();
 
     const TabCaptureWindowIdentifier m_identifier { TabCaptureWindowIdentifier::generate() };
     WeakPtr<WebPageProxy> m_page;
@@ -75,6 +80,10 @@ private:
     GenericNonExclusivePromise::AutoRejectProducer m_readyPromiseProducer;
     bool m_isInvalidated { false };
     bool m_isMuted { false };
+    RetainPtr<CALayer> m_cursorLayer;
+    RetainPtr<NSTimer> m_cursorRefreshTimer;
+    RetainPtr<NSObject> m_cursorLocalMonitor;
+    RetainPtr<NSObject> m_cursorGlobalMonitor;
 };
 
 } // namespace WebKit
