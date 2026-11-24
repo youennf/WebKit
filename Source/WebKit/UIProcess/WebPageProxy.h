@@ -1951,6 +1951,9 @@ public:
 #if HAVE(WINDOW_CAPTURE)
     RefPtr<TabCaptureWindow> tabCaptureWindow();
     void updateTabCaptureWindowSize();
+    // Called when a browser replaces the WKWebView of a captured tab, for instance on some cross-site navigations.
+    // The capture window moves to the new page, so that its ScreenCaptureKit streams keep running.
+    void moveTabCaptureWindowTo(WebPageProxy&);
     void tabCaptureWindowStateDidChange();
 #endif
 

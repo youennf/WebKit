@@ -98,6 +98,38 @@ TabCaptureWindow::~TabCaptureWindow()
     invalidate();
 }
 
+void TabCaptureWindow::setPage(WebPageProxy& page)
+{
+    if (m_page == &page)
+        return;
+
+    detachFromPage();
+
+    m_page = page;
+    attachLayer(page);
+    updateSize();
+    updateCursor();
+}
+
+void TabCaptureWindow::detachFromPage()
+{
+    // Disconnect the attach and invalidation callbacks first, as disabling the mirror resolves its invalidation promise.
+    bool isMirrorRequestPending = m_mirrorRequest->hasCallback();
+    if (isMirrorRequestPending)
+        m_mirrorRequest->disconnect();
+
+    RetainPtr layer = std::exchange(m_layer, nullptr);
+    [layer removeFromSuperlayer];
+
+    RefPtr page = m_page;
+    if (!page)
+        return;
+
+    RefPtr drawingArea = dynamicDowncast<RemoteLayerTreeDrawingAreaProxy>(page->drawingArea());
+    if (drawingArea && ((isMirrorRequestPending && !layer) || drawingArea->isMirrorLayer(layer.get())))
+        drawingArea->disableMirrorLayerTree();
+}
+
 uint32_t TabCaptureWindow::windowID() const
 {
     return static_cast<uint32_t>([m_window windowNumber]);
@@ -115,8 +147,7 @@ void TabCaptureWindow::attachLayer(WebPageProxy& page)
     RefPtr drawingArea = dynamicDowncast<RemoteLayerTreeDrawingAreaProxy>(page.drawingArea());
     if (!drawingArea) {
         RELEASE_LOG_ERROR(WebRTC, "TabCaptureWindow::attachLayer - drawing area is not a RemoteLayerTreeDrawingAreaProxy; mirror unavailable.");
-        invalidate();
-        m_readyPromiseProducer.reject();
+        didFailToAttachLayer();
         return;
     }
 
@@ -128,8 +159,7 @@ void TabCaptureWindow::attachLayer(WebPageProxy& page)
         protectedThis->m_mirrorRequest->complete();
         if (!result) {
             RELEASE_LOG_ERROR(WebRTC, "TabCaptureWindow::attachLayer - could not mirror the layer tree; aborting.");
-            protectedThis->invalidate();
-            protectedThis->m_readyPromiseProducer.reject();
+            protectedThis->didFailToAttachLayer();
             return;
         }
 
@@ -138,24 +168,38 @@ void TabCaptureWindow::attachLayer(WebPageProxy& page)
         RetainPtr contentViewLayer = [[protectedThis->m_window contentView] layer];
         if (!contentViewLayer) {
             RELEASE_LOG_ERROR(WebRTC, "TabCaptureWindow::attachLayer - no content view layer; aborting.");
-            protectedThis->invalidate();
-            protectedThis->m_readyPromiseProducer.reject();
+            protectedThis->didFailToAttachLayer();
             return;
         }
 
         [contentViewLayer insertSublayer:result->layer.get() atIndex:0];
         protectedThis->updateSize();
-        protectedThis->m_readyPromiseProducer.resolve();
+        // The capture may already be running if the window moved to another page.
+        if (protectedThis->m_readyPromiseProducer.isNothing())
+            protectedThis->m_readyPromiseProducer.resolve();
 
+        // detachFromPage() disconnects m_mirrorRequest before disabling the mirror, so this only runs when the mirror goes away on its own.
         result->invalidationPromise->whenSettled(RunLoop::mainSingleton(), [weakThis] {
             RefPtr protectedThis = weakThis;
-            if (!protectedThis || protectedThis->isInvalidated())
+            if (!protectedThis)
+                return;
+
+            protectedThis->m_mirrorRequest->complete();
+            if (protectedThis->isInvalidated())
                 return;
 
             RELEASE_LOG(WebRTC, "TabCaptureWindow::attachLayer - the mirror of the page layer tree went away, closing the window to stop capture.");
             protectedThis->invalidate();
-        });
+        })->track(protectedThis->m_mirrorRequest);
     })->track(m_mirrorRequest);
+}
+
+void TabCaptureWindow::didFailToAttachLayer()
+{
+    // If the capture is already running, for instance after moving to another page, this stops it.
+    invalidate();
+    if (m_readyPromiseProducer.isNothing())
+        m_readyPromiseProducer.reject();
 }
 
 void TabCaptureWindow::invalidate()
@@ -165,23 +209,11 @@ void TabCaptureWindow::invalidate()
 
     m_isInvalidated = true;
     removeCursorOverlay();
-    RetainPtr layer = std::exchange(m_layer, nullptr);
-    [layer removeFromSuperlayer];
+    detachFromPage();
     [std::exchange(m_window, nullptr) close];
 
-    bool isMirrorRequestPending = m_mirrorRequest->hasCallback();
-    if (isMirrorRequestPending)
-        m_mirrorRequest->disconnect();
-
-    RefPtr page = m_page;
-    if (!page)
-        return;
-
-    RefPtr drawingArea = dynamicDowncast<RemoteLayerTreeDrawingAreaProxy>(page->drawingArea());
-    if (drawingArea && (isMirrorRequestPending || drawingArea->isMirrorLayer(layer)))
-        drawingArea->disableMirrorLayerTree();
-
-    page->tabCaptureWindowStateDidChange();
+    if (RefPtr page = m_page)
+        page->tabCaptureWindowStateDidChange();
 }
 
 void TabCaptureWindow::setMuted(bool isMuted)

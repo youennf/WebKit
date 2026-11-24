@@ -61,6 +61,8 @@ public:
     bool shouldKeepPageVisible() const { return !m_isInvalidated && !m_isMuted; }
     // Muted while all the captures of the window are muted. The page may then be hidden, as no frame is captured.
     void setMuted(bool);
+    // Moves the capture to another page, for instance when a browser replaces the WKWebView of the captured tab.
+    void setPage(WebPageProxy&);
 
     void updateSize();
 
@@ -68,6 +70,8 @@ private:
     TabCaptureWindow(WebPageProxy&, RetainPtr<NSWindow>&&);
 
     void attachLayer(WebPageProxy&);
+    void didFailToAttachLayer();
+    void detachFromPage();
     void installCursorOverlay();
     void removeCursorOverlay();
     void updateCursor();

@@ -5220,6 +5220,21 @@ static RetainPtr<NSArray> wkTextManipulationErrors(NSArray<_WKTextManipulationIt
     _page->stopMediaCapture(WebCore::MediaProducerMediaCaptureKind::EveryKind);
 }
 
+- (void)_willReplace:(WKWebView *)previousWebView
+{
+    THROW_IF_SUSPENDED;
+#if HAVE(WINDOW_CAPTURE)
+    if (!previousWebView)
+        return;
+    RefPtr previousPage = previousWebView->_page;
+    if (!previousPage)
+        return;
+    previousPage->moveTabCaptureWindowTo(*_page);
+#else
+    UNUSED_PARAM(previousWebView);
+#endif
+}
+
 - (void)_stopAllMediaPlayback
 {
     THROW_IF_SUSPENDED;

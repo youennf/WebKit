@@ -9503,6 +9503,29 @@ void WebPageProxy::updateTabCaptureWindowSize()
         window->updateSize();
 }
 
+void WebPageProxy::moveTabCaptureWindowTo(WebPageProxy& newPage)
+{
+    if (&newPage == this)
+        return;
+
+    RefPtr window = m_tabCaptureWindow;
+    if (!window || window->isInvalidated())
+        return;
+
+    if (RefPtr newPageWindow = newPage.m_tabCaptureWindow; newPageWindow && !newPageWindow->isInvalidated()) {
+        WEBPAGEPROXY_RELEASE_LOG_ERROR(WebRTC, "moveTabCaptureWindowTo: page %" PRIu64 " already has a tab capture window", newPage.identifier().toUInt64());
+        return;
+    }
+
+    WEBPAGEPROXY_RELEASE_LOG(WebRTC, "moveTabCaptureWindowTo: moving tab capture to page %" PRIu64, newPage.identifier().toUInt64());
+    m_tabCaptureWindow = nullptr;
+    newPage.m_tabCaptureWindow = window.get();
+    window->setPage(newPage);
+
+    tabCaptureWindowStateDidChange();
+    newPage.tabCaptureWindowStateDidChange();
+}
+
 void WebPageProxy::tabCaptureWindowStateDidChange()
 {
     WEBPAGEPROXY_RELEASE_LOG(WebRTC, "tabCaptureWindowStateDidChange: shouldKeepPageVisible %d", m_tabCaptureWindow && m_tabCaptureWindow->shouldKeepPageVisible());
