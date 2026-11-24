@@ -35,6 +35,7 @@
 #include <wtf/TZoneMalloc.h>
 #include <wtf/WeakPtr.h>
 
+OBJC_CLASS CGVirtualDisplay;
 OBJC_CLASS NSObject;
 OBJC_CLASS NSTimer;
 OBJC_CLASS NSWindow;
@@ -67,7 +68,7 @@ public:
     void updateSize();
 
 private:
-    TabCaptureWindow(WebPageProxy&, RetainPtr<NSWindow>&&);
+    TabCaptureWindow(WebPageProxy&, RetainPtr<NSWindow>&&, RetainPtr<CGVirtualDisplay>&&);
 
     void attachLayer(WebPageProxy&);
     void didFailToAttachLayer();
@@ -79,6 +80,11 @@ private:
     const TabCaptureWindowIdentifier m_identifier { TabCaptureWindowIdentifier::generate() };
     WeakPtr<WebPageProxy> m_page;
     RetainPtr<NSWindow> m_window;
+    // Keeps the display hosting the window, if any, alive for the lifetime of the window.
+    RetainPtr<CGVirtualDisplay> m_virtualDisplay;
+    // The virtual display is 1x, so the window is sized twice the WKWebView and scales the layer tree mirror by 2 to keep
+    // the retina pixel density. 1 without a virtual display.
+    CGFloat m_mirrorScale { 1 };
     RetainPtr<CALayer> m_layer;
     const Ref<NativePromiseRequest> m_mirrorRequest;
     GenericNonExclusivePromise::AutoRejectProducer m_readyPromiseProducer;
