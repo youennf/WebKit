@@ -59,6 +59,7 @@ public:
     bool hasTabCapture(TabCaptureWindowIdentifier identifier) const { return m_tabCaptures.contains(identifier); }
     void tabCaptureMutedStateDidChange(TabCaptureWindowIdentifier, bool isMuted);
     void tabCaptureDidEnd(TabCaptureWindowIdentifier, bool wasMuted);
+    void gpuProcessExited();
 #endif
     bool canRequestDisplayCapturePermission();
     void setIndexOfDeviceSelectedForTesting(std::optional<unsigned> index) { m_indexOfDeviceSelectedForTesting = index; }

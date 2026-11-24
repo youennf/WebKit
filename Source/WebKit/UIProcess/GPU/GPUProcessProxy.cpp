@@ -635,6 +635,10 @@ void GPUProcessProxy::gpuProcessExited(ProcessTerminationReason reason)
     nowPlayingOwnerDidChange(std::nullopt);
 #endif
 
+#if HAVE(WINDOW_CAPTURE)
+    DisplayCaptureSessionManager::singleton().gpuProcessExited();
+#endif
+
     if (keptAliveGPUProcessProxy() == this)
         keptAliveGPUProcessProxy() = nullptr;
     if (singleton() == this)

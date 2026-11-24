@@ -241,7 +241,6 @@ void DisplayCaptureSessionManager::tabCaptureMutedStateDidChange(TabCaptureWindo
 
 void DisplayCaptureSessionManager::tabCaptureDidEnd(TabCaptureWindowIdentifier identifier, bool wasMuted)
 {
-    // FIXME: We should end all tab captures of a GPU process in case it crashes.
     auto iterator = m_tabCaptures.find(identifier);
     if (iterator == m_tabCaptures.end())
         return;
@@ -263,6 +262,17 @@ void DisplayCaptureSessionManager::tabCaptureDidEnd(TabCaptureWindowIdentifier i
     UserMediaPermissionRequestManagerProxy::forEach([identifier](auto& manager) {
         manager.removeTabCaptureWindow(identifier);
     });
+}
+
+void DisplayCaptureSessionManager::gpuProcessExited()
+{
+    // The tab captures went away with the GPU process, which will not tell when they end.
+    auto tabCaptures = std::exchange(m_tabCaptures, { });
+    for (auto identifier : tabCaptures.keys()) {
+        UserMediaPermissionRequestManagerProxy::forEach([identifier](auto& manager) {
+            manager.removeTabCaptureWindow(identifier);
+        });
+    }
 }
 
 void DisplayCaptureSessionManager::updateTabCaptureWindowMutedState(TabCaptureWindowIdentifier identifier)
