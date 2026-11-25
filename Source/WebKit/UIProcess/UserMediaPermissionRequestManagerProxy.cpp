@@ -97,6 +97,12 @@ void UserMediaPermissionRequestManagerProxy::removeTabCaptureWindow(TabCaptureWi
 {
     m_tabCaptureWindows.remove(identifier);
 }
+
+void UserMediaPermissionRequestManagerProxy::setTabCaptureWindowMuted(TabCaptureWindowIdentifier identifier, bool isMuted)
+{
+    if (RefPtr window = m_tabCaptureWindows.get(identifier))
+        window->setMuted(isMuted);
+}
 #endif
 #endif
 

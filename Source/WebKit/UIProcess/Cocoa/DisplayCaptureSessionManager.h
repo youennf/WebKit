@@ -32,7 +32,7 @@
 #include "WebPageProxy.h"
 #include <WebCore/SecurityOriginData.h>
 #include <wtf/CompletionHandler.h>
-#include <wtf/HashCountedSet.h>
+#include <wtf/HashMap.h>
 #include <wtf/WeakPtr.h>
 
 namespace WebCore {
@@ -56,8 +56,9 @@ public:
     void pageVisibilityDidChange();
     void pageObscuredContentRectDidChange();
 #if HAVE(WINDOW_CAPTURE)
-    bool hasTabCapture(TabCaptureWindowIdentifier identifier) const { return m_tabCaptureCounts.contains(identifier); }
-    void tabCaptureDidEnd(TabCaptureWindowIdentifier);
+    bool hasTabCapture(TabCaptureWindowIdentifier identifier) const { return m_tabCaptures.contains(identifier); }
+    void tabCaptureMutedStateDidChange(TabCaptureWindowIdentifier, bool isMuted);
+    void tabCaptureDidEnd(TabCaptureWindowIdentifier, bool wasMuted);
 #endif
     bool canRequestDisplayCapturePermission();
     void setIndexOfDeviceSelectedForTesting(std::optional<unsigned> index) { m_indexOfDeviceSelectedForTesting = index; }
@@ -74,6 +75,7 @@ private:
 #if HAVE(WINDOW_CAPTURE)
     void showTabPicker(WebPageProxy&, UserMediaPermissionRequestProxy&, const WebCore::SecurityOriginData&, CompletionHandler<void(std::optional<WebCore::CaptureDevice>)>&&);
     void startTabCapture(UserMediaPermissionRequestProxy&, WebPageProxy& capturedPage, CompletionHandler<void(std::optional<WebCore::CaptureDevice>)>&&);
+    void updateTabCaptureWindowMutedState(TabCaptureWindowIdentifier);
 #endif
     void showWindowOrScreenPicker(WebPageProxy&, CompletionHandler<void(std::optional<WebCore::CaptureDevice>)>&&);
 #endif
@@ -87,7 +89,14 @@ private:
     PromptOverride m_systemCanPromptForTesting { PromptOverride::Default };
 
 #if HAVE(WINDOW_CAPTURE)
-    HashCountedSet<TabCaptureWindowIdentifier> m_tabCaptureCounts;
+    struct TabCaptures {
+        bool isMuted() const { return count && mutedCount == count; }
+
+        unsigned count { 0 };
+        unsigned mutedCount { 0 };
+    };
+    // A tab can be captured several times, by one or several pages, and all its captures share the same window.
+    HashMap<TabCaptureWindowIdentifier, TabCaptures> m_tabCaptures;
     RefPtr<TabCapturePicker> m_tabCapturePicker;
 #endif
 };

@@ -272,7 +272,8 @@ private:
 #endif
 
 #if HAVE(SCREEN_CAPTURE_KIT)
-    void tabCaptureDidEnd(TabCaptureWindowIdentifier);
+    void tabCaptureMutedStateDidChange(TabCaptureWindowIdentifier, bool isMuted);
+    void tabCaptureDidEnd(TabCaptureWindowIdentifier, bool wasMuted);
 #endif
 
 #if ENABLE(MEDIA_STREAM)

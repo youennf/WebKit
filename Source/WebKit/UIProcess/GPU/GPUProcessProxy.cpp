@@ -533,12 +533,23 @@ void GPUProcessProxy::cancelGetDisplayMediaPrompt()
     send(Messages::GPUProcess::CancelGetDisplayMediaPrompt { }, 0);
 }
 
-void GPUProcessProxy::tabCaptureDidEnd(TabCaptureWindowIdentifier identifier)
+void GPUProcessProxy::tabCaptureMutedStateDidChange(TabCaptureWindowIdentifier identifier, bool isMuted)
 {
 #if HAVE(WINDOW_CAPTURE)
-    DisplayCaptureSessionManager::singleton().tabCaptureDidEnd(identifier);
+    DisplayCaptureSessionManager::singleton().tabCaptureMutedStateDidChange(identifier, isMuted);
 #else
     UNUSED_PARAM(identifier);
+    UNUSED_PARAM(isMuted);
+#endif
+}
+
+void GPUProcessProxy::tabCaptureDidEnd(TabCaptureWindowIdentifier identifier, bool wasMuted)
+{
+#if HAVE(WINDOW_CAPTURE)
+    DisplayCaptureSessionManager::singleton().tabCaptureDidEnd(identifier, wasMuted);
+#else
+    UNUSED_PARAM(identifier);
+    UNUSED_PARAM(wasMuted);
 #endif
 }
 #endif

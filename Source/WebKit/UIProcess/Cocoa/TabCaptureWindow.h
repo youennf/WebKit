@@ -52,7 +52,10 @@ public:
 
     void invalidate();
     bool isInvalidated() const { return m_isInvalidated; }
-    bool shouldKeepPageVisible() const { return !m_isInvalidated; }
+    // While true, the page stays visible and in window, so that it keeps rendering.
+    bool shouldKeepPageVisible() const { return !m_isInvalidated && !m_isMuted; }
+    // Muted while all the captures of the window are muted. The page may then be hidden, as no frame is captured.
+    void setMuted(bool);
 
     void updateSize();
 
@@ -68,6 +71,7 @@ private:
     const Ref<NativePromiseRequest> m_mirrorRequest;
     GenericNonExclusivePromise::AutoRejectProducer m_readyPromiseProducer;
     bool m_isInvalidated { false };
+    bool m_isMuted { false };
 };
 
 } // namespace WebKit

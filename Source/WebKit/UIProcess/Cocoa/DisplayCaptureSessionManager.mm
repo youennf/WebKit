@@ -171,10 +171,12 @@ void DisplayCaptureSessionManager::startTabCapture(UserMediaPermissionRequestPro
         Ref gpuProcess = protect(requestingPage->configuration().processPool())->ensureGPUProcess();
         gpuProcess->updateSandboxAccess(CaptureSandboxAccess::Display);
         // Each successful selection in a GPU process sends one TabCaptureDidEnd when it goes away.
-        DisplayCaptureSessionManager::singleton().m_tabCaptureCounts.add(tabCaptureWindowIdentifier);
+        auto& manager = DisplayCaptureSessionManager::singleton();
+        ++manager.m_tabCaptures.add(tabCaptureWindowIdentifier, TabCaptures { }).iterator->value.count;
+        manager.updateTabCaptureWindowMutedState(tabCaptureWindowIdentifier);
         gpuProcess->selectWindowForCapture(windowID, tabCaptureWindowIdentifier, [completionHandler = WTF::move(completionHandler), tabCaptureWindowIdentifier](auto&& device) mutable {
             if (!device)
-                DisplayCaptureSessionManager::singleton().tabCaptureDidEnd(tabCaptureWindowIdentifier);
+                DisplayCaptureSessionManager::singleton().tabCaptureDidEnd(tabCaptureWindowIdentifier, false);
             completionHandler(WTF::move(device));
         });
     });
@@ -201,14 +203,55 @@ void DisplayCaptureSessionManager::showWindowOrScreenPicker(WebPageProxy& reques
 #endif // HAVE(SCREEN_CAPTURE_KIT)
 
 #if HAVE(WINDOW_CAPTURE)
-void DisplayCaptureSessionManager::tabCaptureDidEnd(TabCaptureWindowIdentifier identifier)
+void DisplayCaptureSessionManager::tabCaptureMutedStateDidChange(TabCaptureWindowIdentifier identifier, bool isMuted)
 {
-    // FIXME: We should end all tab captures of a GPU process in case it crashes.
-    if (!m_tabCaptureCounts.remove(identifier))
+    auto iterator = m_tabCaptures.find(identifier);
+    if (iterator == m_tabCaptures.end())
         return;
 
+    auto& tabCaptures = iterator->value;
+    if (isMuted) {
+        ASSERT(tabCaptures.mutedCount < tabCaptures.count);
+        ++tabCaptures.mutedCount;
+    } else {
+        ASSERT(tabCaptures.mutedCount);
+        --tabCaptures.mutedCount;
+    }
+    updateTabCaptureWindowMutedState(identifier);
+}
+
+void DisplayCaptureSessionManager::tabCaptureDidEnd(TabCaptureWindowIdentifier identifier, bool wasMuted)
+{
+    // FIXME: We should end all tab captures of a GPU process in case it crashes.
+    auto iterator = m_tabCaptures.find(identifier);
+    if (iterator == m_tabCaptures.end())
+        return;
+
+    auto& tabCaptures = iterator->value;
+    ASSERT(tabCaptures.count);
+    --tabCaptures.count;
+    if (wasMuted) {
+        ASSERT(tabCaptures.mutedCount);
+        --tabCaptures.mutedCount;
+    }
+
+    if (tabCaptures.count) {
+        updateTabCaptureWindowMutedState(identifier);
+        return;
+    }
+
+    m_tabCaptures.remove(iterator);
     UserMediaPermissionRequestManagerProxy::forEach([identifier](auto& manager) {
         manager.removeTabCaptureWindow(identifier);
+    });
+}
+
+void DisplayCaptureSessionManager::updateTabCaptureWindowMutedState(TabCaptureWindowIdentifier identifier)
+{
+    // No frame is captured while all the captures of a window are muted, so the captured page may be hidden.
+    bool isMuted = m_tabCaptures.get(identifier).isMuted();
+    UserMediaPermissionRequestManagerProxy::forEach([identifier, isMuted](auto& manager) {
+        manager.setTabCaptureWindowMuted(identifier, isMuted);
     });
 }
 #endif

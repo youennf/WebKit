@@ -92,6 +92,7 @@ public:
     static void forEach(NOESCAPE const WTF::Function<void(UserMediaPermissionRequestManagerProxy&)>&);
 #if HAVE(WINDOW_CAPTURE)
     void removeTabCaptureWindow(TabCaptureWindowIdentifier);
+    void setTabCaptureWindowMuted(TabCaptureWindowIdentifier, bool isMuted);
 #endif
 #if HAVE(AVCAPTUREDEVICEROTATIONCOORDINATOR)
     bool isMonitoringCaptureDeviceRotation(const String&);

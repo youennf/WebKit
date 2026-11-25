@@ -175,6 +175,17 @@ void TabCaptureWindow::invalidate()
     page->tabCaptureWindowStateDidChange();
 }
 
+void TabCaptureWindow::setMuted(bool isMuted)
+{
+    if (m_isMuted == isMuted)
+        return;
+
+    RELEASE_LOG(WebRTC, "TabCaptureWindow::setMuted %d", isMuted);
+    m_isMuted = isMuted;
+    if (RefPtr page = m_page)
+        page->tabCaptureWindowStateDidChange();
+}
+
 void TabCaptureWindow::updateSize()
 {
     RefPtr page = m_page;

@@ -1126,10 +1126,21 @@ void GPUProcess::promptForGetDisplayMedia(WebCore::DisplayCapturePromptType type
 
 void GPUProcess::selectWindowForCapture(uint32_t windowID, TabCaptureWindowIdentifier tabCaptureWindowIdentifier, CompletionHandler<void(std::optional<WebCore::CaptureDevice>)>&& completionHandler)
 {
-    auto unregisterHandler = [tabCaptureWindowIdentifier] {
-        protect(GPUProcess::singleton().parentProcessConnection())->send(Messages::GPUProcessProxy::TabCaptureDidEnd { tabCaptureWindowIdentifier }, 0);
+    // The UI process lets the captured page be hidden while all the captures of its window are muted.
+    auto eventHandler = [tabCaptureWindowIdentifier, isMuted = false](auto event) mutable {
+        using Event = WebCore::ScreenCaptureKitSelection::Event;
+        switch (event) {
+        case Event::Muted:
+        case Event::Unmuted:
+            isMuted = event == Event::Muted;
+            protect(GPUProcess::singleton().parentProcessConnection())->send(Messages::GPUProcessProxy::TabCaptureMutedStateDidChange { tabCaptureWindowIdentifier, isMuted }, 0);
+            return;
+        case Event::Unregistered:
+            protect(GPUProcess::singleton().parentProcessConnection())->send(Messages::GPUProcessProxy::TabCaptureDidEnd { tabCaptureWindowIdentifier, isMuted }, 0);
+            return;
+        }
     };
-    WebCore::ScreenCaptureKitSharingSessionManager::singleton().selectWindowForCapture(windowID, WTF::move(completionHandler), WTF::move(unregisterHandler));
+    WebCore::ScreenCaptureKitSharingSessionManager::singleton().selectWindowForCapture(windowID, WTF::move(completionHandler), WTF::move(eventHandler));
 }
 
 void GPUProcess::cancelGetDisplayMediaPrompt()
