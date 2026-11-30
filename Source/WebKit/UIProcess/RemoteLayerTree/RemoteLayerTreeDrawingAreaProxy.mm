@@ -212,7 +212,7 @@ void RemoteLayerTreeDrawingAreaProxy::remotePageProcessDidTerminate(WebCore::Pro
 #endif
         m_remoteLayerTreeHost->remotePageProcessDidTerminate(processIdentifier);
         if (m_mirror)
-            m_mirror->processDidTerminate(processIdentifier);
+            m_mirror->processDidTerminate(processIdentifier, *m_remoteLayerTreeHost);
         scrollingCoordinator->didCommitLayerAndScrollingTrees();
     }
 
@@ -360,6 +360,7 @@ void RemoteLayerTreeDrawingAreaProxy::notifyPendingCommitLayerTree(IPC::Connecti
         if (RefPtr page = this->page()) {
             if (RefPtr scrollingCoordinatorProxy = page->scrollingCoordinatorProxy()) {
                 scrollingCoordinatorProxy->applyScrollingTreeLayerPositionsAfterCommit();
+                updateMirrorGeometry();
                 scrollingCoordinatorProxy->flushMainThreadTransactionIfNeeded();
             }
         }
@@ -518,6 +519,8 @@ void RemoteLayerTreeDrawingAreaProxy::commitLayerTree(IPC::Connection& connectio
 
     updateSlowFrameIndicator();
     scheduleDisplayRefreshCallbacks();
+
+    updateMirrorGeometry();
 
     if (RefPtr scrollingCoordinatorProxy = page->scrollingCoordinatorProxy())
         scrollingCoordinatorProxy->flushMainThreadTransactionIfNeeded();
@@ -822,6 +825,8 @@ Ref<MirrorLayerTreePromise> RemoteLayerTreeDrawingAreaProxy::enableMirrorLayerTr
 
     m_mirror = makeUnique<RemoteLayerTreeMirror>(*this);
     m_mirrorAttachProducer.emplace();
+    if (RefPtr scrollingCoordinatorProxy = page->scrollingCoordinatorProxy())
+        scrollingCoordinatorProxy->setMirrorLayers(m_mirror->layers());
     Ref promise = m_mirrorAttachProducer->promise();
 
     forEachProcessState([&](auto& state, auto& webProcess) {
@@ -881,6 +886,10 @@ void RemoteLayerTreeDrawingAreaProxy::disableMirrorLayerTree()
 
     m_mirror = nullptr;
     m_mirrorAttachProducer = std::nullopt;
+    if (RefPtr page = this->page()) {
+        if (RefPtr scrollingCoordinatorProxy = page->scrollingCoordinatorProxy())
+            scrollingCoordinatorProxy->setMirrorLayers(nullptr);
+    }
     if (auto invalidationProducer = std::exchange(m_mirrorInvalidationProducer, std::nullopt))
         invalidationProducer->resolve();
 }
@@ -894,6 +903,12 @@ void RemoteLayerTreeDrawingAreaProxy::mirrorDidEnterLayerTree()
 {
     if (m_mirror && m_remoteLayerTreeHost)
         m_mirror->copyAnimationsFromPrimaryTree(*m_remoteLayerTreeHost);
+}
+
+void RemoteLayerTreeDrawingAreaProxy::updateMirrorGeometry()
+{
+    if (m_mirror)
+        m_mirror->copyGeometryFromPrimaryTree();
 }
 
 void RemoteLayerTreeDrawingAreaProxy::initializeSlowFrameIndicator()

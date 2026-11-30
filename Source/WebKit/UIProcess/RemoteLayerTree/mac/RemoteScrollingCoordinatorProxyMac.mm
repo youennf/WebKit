@@ -304,6 +304,11 @@ void RemoteScrollingCoordinatorProxyMac::flushMainThreadTransactionIfNeeded()
     m_eventDispatcher->flushMainThreadTransactionIfNeeded();
 }
 
+void RemoteScrollingCoordinatorProxyMac::setMirrorLayers(RefPtr<RemoteLayerTreeMirrorLayers>&& mirrorLayers)
+{
+    m_eventDispatcher->setMirrorLayers(WTF::move(mirrorLayers));
+}
+
 #if ENABLE(THREADED_ANIMATIONS)
 void RemoteScrollingCoordinatorProxyMac::animationsWereAddedToNode(RemoteLayerTreeNode& node)
 {

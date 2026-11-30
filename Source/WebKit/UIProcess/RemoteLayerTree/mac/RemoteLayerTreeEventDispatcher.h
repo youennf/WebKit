@@ -73,6 +73,7 @@ class RemoteProgressBasedTimeline;
 #endif
 class RemoteScrollingCoordinatorProxyMac;
 class RemoteLayerTreeDrawingAreaProxyMac;
+class RemoteLayerTreeMirrorLayers;
 class RemoteLayerTreeNode;
 class RemoteScrollingTree;
 class RemoteLayerTreeEventDispatcherDisplayLinkClient;
@@ -111,6 +112,8 @@ public:
 
     void renderingUpdateComplete();
     void flushMainThreadTransactionIfNeeded();
+
+    void setMirrorLayers(RefPtr<RemoteLayerTreeMirrorLayers>&&);
 
 #if ENABLE(THREADED_ANIMATIONS)
     void lockForAnimationChanges() WTF_ACQUIRES_LOCK(m_animationLock);
@@ -170,6 +173,7 @@ private:
     void didStartRubberbanding();
 
     void updateLayerPositionsAndAnimations();
+    RefPtr<RemoteLayerTreeMirrorLayers> mirrorLayers();
 #if ENABLE(THREADED_ANIMATIONS)
     enum class AnimationStacksToUpdate : bool { All, ProgressBasedOnly };
     bool updateAnimations(AnimationStacksToUpdate = AnimationStacksToUpdate::All);
@@ -205,6 +209,9 @@ private:
     std::atomic<bool> m_fingerDownIntervalIsActive = false;
     std::atomic<bool> m_momentumIntervalIsActive = false;
     std::atomic<bool> m_momentumIntervalHasSeenNonZeroDeltaEvent = false;
+
+    Lock m_mirrorLayersLock;
+    RefPtr<RemoteLayerTreeMirrorLayers> m_mirrorLayers WTF_GUARDED_BY_LOCK(m_mirrorLayersLock);
 
     enum class SynchronizationState : uint8_t {
         Idle,

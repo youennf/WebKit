@@ -63,10 +63,40 @@
 namespace WebKit {
 
 WTF_MAKE_TZONE_ALLOCATED_IMPL(RemoteLayerTreeMirror);
+WTF_MAKE_TZONE_ALLOCATED_IMPL(RemoteLayerTreeMirrorLayers);
+
+void RemoteLayerTreeMirrorLayers::setLayers(Vector<Layers>&& layers)
+{
+    ASSERT(isMainRunLoop());
+    Locker locker { m_lock };
+    m_layers = WTF::move(layers);
+}
+
+void RemoteLayerTreeMirrorLayers::copyGeometryFromPrimaryLayers() const
+{
+    Locker locker { m_lock };
+    for (auto& layers : m_layers) {
+        RetainPtr primaryLayer = layers.primaryLayer;
+        RetainPtr mirrorLayer = layers.mirrorLayer;
+
+        auto position = [primaryLayer position];
+        if (!CGPointEqualToPoint(position, [mirrorLayer position]))
+            [mirrorLayer setPosition:position];
+
+        auto bounds = [primaryLayer bounds];
+        if (!CGRectEqualToRect(bounds, [mirrorLayer bounds]))
+            [mirrorLayer setBounds:bounds];
+
+        auto transform = [primaryLayer transform];
+        if (!CATransform3DEqualToTransform(transform, [mirrorLayer transform]))
+            [mirrorLayer setTransform:transform];
+    }
+}
 
 RemoteLayerTreeMirror::RemoteLayerTreeMirror(RemoteLayerTreeDrawingAreaProxy& drawingArea)
     : m_host(drawingArea, RemoteLayerTreeHost::Role::Mirror)
     , m_mirrorRootLayer(adoptNS([[WKMirrorContainerLayer alloc] init]))
+    , m_threadSafeLayers(RemoteLayerTreeMirrorLayers::create())
 {
     [m_mirrorRootLayer setName:@"Layer tree mirror container"];
     [m_mirrorRootLayer setAnchorPoint:CGPointZero];
@@ -81,6 +111,7 @@ RemoteLayerTreeMirror::~RemoteLayerTreeMirror()
 {
     // Clients can keep the layer alive.
     [m_mirrorRootLayer setDidEnterLayerTreeHandler:nullptr];
+    m_threadSafeLayers->setLayers({ });
 }
 
 CALayer *RemoteLayerTreeMirror::layer() const
@@ -114,6 +145,9 @@ void RemoteLayerTreeMirror::didReceiveFullState(const IPC::Connection& connectio
         }
     }
 
+    updateThreadSafeLayers(primaryHost);
+    copyGeometryFromPrimaryTree();
+
     if (hasMainFrame) {
         ASSERT(m_host.rootLayer());
         if (RetainPtr rootLayer = m_host.rootLayer())
@@ -131,6 +165,9 @@ void RemoteLayerTreeMirror::didCommitTransactionToPrimaryTree(const IPC::Connect
 
     m_host.updateLayerTree(connection, transaction, mainFrameData);
     ASSERT(!m_host.rootLayer() || [m_host.rootLayer() superlayer] == m_mirrorRootLayer);
+
+    if (!transaction.createdLayers().isEmpty() || !transaction.destroyedLayers().isEmpty())
+        updateThreadSafeLayers(primaryHost);
 
     for (auto layerID : transaction.changedLayerProperties().keys())
         copyContentsFromPrimaryLayer(layerID, primaryHost);
@@ -174,6 +211,22 @@ void RemoteLayerTreeMirror::copyAnimationsFromPrimaryTree(const RemoteLayerTreeH
         copyAnimationsFromPrimaryLayer(layerID, primaryHost);
 }
 
+void RemoteLayerTreeMirror::copyGeometryFromPrimaryTree()
+{
+    m_threadSafeLayers->copyGeometryFromPrimaryLayers();
+}
+
+void RemoteLayerTreeMirror::updateThreadSafeLayers(const RemoteLayerTreeHost& primaryHost)
+{
+    Vector<RemoteLayerTreeMirrorLayers::Layers> layers;
+    layers.reserveInitialCapacity(m_host.nodes().size());
+    for (auto& [layerID, mirrorNode] : m_host.nodes()) {
+        if (RetainPtr primaryLayer = primaryHost.layerForID(layerID))
+            layers.append({ WTF::move(primaryLayer), mirrorNode->layer() });
+    }
+    m_threadSafeLayers->setLayers(WTF::move(layers));
+}
+
 void RemoteLayerTreeMirror::updateLayerFrom(const RemoteLayerTreeHost& primaryHost)
 {
     // Use the coordinate space of the primary root layer, so that the mirror root keeps the same geometry.
@@ -195,10 +248,11 @@ void RemoteLayerTreeMirror::updateLayerFrom(const RemoteLayerTreeHost& primaryHo
         [m_mirrorRootLayer setSublayerTransform:sublayerTransform];
 }
 
-void RemoteLayerTreeMirror::processDidTerminate(WebCore::ProcessIdentifier processIdentifier)
+void RemoteLayerTreeMirror::processDidTerminate(WebCore::ProcessIdentifier processIdentifier, const RemoteLayerTreeHost& primaryHost)
 {
     m_processesAwaitingFullState.remove(processIdentifier);
     m_host.remotePageProcessDidTerminate(processIdentifier);
+    updateThreadSafeLayers(primaryHost);
 }
 
 void RemoteLayerTreeMirror::processDidLeavePage(WebCore::ProcessIdentifier processIdentifier)

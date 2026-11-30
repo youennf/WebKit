@@ -111,6 +111,12 @@ public:
     void waitUntilMatchesPrimaryTree(_WKCALayerTreeAsTextOptions options = mirrorComparisonOptions) const
     {
         [m_webView waitForNextPresentationUpdate];
+        expectEventuallyMatchesPrimaryTree(options);
+    }
+
+    // Does not wait for a rendering update, so that it can be used while the web process is busy.
+    void expectEventuallyMatchesPrimaryTree(_WKCALayerTreeAsTextOptions options = mirrorComparisonOptions) const
+    {
         RetainPtr<NSString> primaryTree;
         RetainPtr<NSString> mirrorTree;
         bool matches = Util::waitFor([&] {
@@ -324,6 +330,55 @@ TEST(MirrorLayerTree, CoreAnimationAnimations)
     mirror.expectMatchesPrimaryTree();
 
     [webView objectByEvaluatingJavaScript:@"document.getElementById('spinning').style.animation = 'none'; 1"];
+    mirror.expectMatchesPrimaryTree();
+}
+
+TEST(MirrorLayerTree, ScrollingWhileWebProcessIsBusy)
+{
+    std::optional<Connection> blockedConnection;
+    HTTPServer server(HTTPServer::UseCoroutines::Yes, [&](Connection connection) -> ConnectionTask {
+        while (true) {
+            auto request = co_await connection.awaitableReceiveHTTPRequest();
+            if (HTTPServer::parsePath(request) == "/block"_s) {
+                // The web process main thread stays in the synchronous XHR until the test responds.
+                blockedConnection = connection;
+                co_return;
+            }
+            co_await connection.awaitableSend(HTTPResponse({ { "Content-Type"_s, "text/html"_s } }, String(staticContent)).serialize());
+        }
+    });
+
+    RetainPtr webView = createMirrorWebView();
+    [webView synchronouslyLoadRequest:server.request()];
+    [webView waitForNextPresentationUpdate];
+
+    LayerTreeMirror mirror(webView);
+    ASSERT_NOT_NULL(mirror.layer());
+    mirror.expectMatchesPrimaryTree();
+
+    __block bool unblocked = false;
+    [webView evaluateJavaScript:@"(() => { const request = new XMLHttpRequest(); request.open('GET', '/block', false); request.send(); return 1; })()" completionHandler:^(id, NSError *) {
+        unblocked = true;
+    }];
+    while (!blockedConnection)
+        Util::spinRunLoop();
+
+    // The page has no wheel event handlers, so the UI process scrolls without the web process, which commits nothing.
+    RetainPtr primaryTreeBeforeScrolling = mirror.primaryTreeAsText();
+    auto location = CGPointMake(700, 300);
+    [webView wheelEventAtPoint:location wheelDelta:CGSizeMake(0, -1) phase:kCGScrollPhaseBegan momentumPhase:kCGMomentumScrollPhaseNone];
+    [webView wheelEventAtPoint:location wheelDelta:CGSizeMake(0, -200) phase:kCGScrollPhaseChanged momentumPhase:kCGMomentumScrollPhaseNone];
+    [webView wheelEventAtPoint:location wheelDelta:CGSizeZero phase:kCGScrollPhaseEnded momentumPhase:kCGMomentumScrollPhaseNone];
+    EXPECT_TRUE(Util::waitFor([&] {
+        return ![mirror.primaryTreeAsText() isEqualToString:primaryTreeBeforeScrolling.get()];
+    }));
+
+    mirror.expectEventuallyMatchesPrimaryTree();
+    EXPECT_FALSE(unblocked);
+
+    // The web process then commits the scroll position it got from the UI process.
+    blockedConnection->send(HTTPResponse("unblocked"_s).serialize());
+    Util::run(&unblocked);
     mirror.expectMatchesPrimaryTree();
 }
 

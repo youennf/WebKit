@@ -29,8 +29,11 @@
 #include "TransactionID.h"
 #include <WebCore/ProcessIdentifier.h>
 #include <wtf/HashSet.h>
+#include <wtf/Lock.h>
 #include <wtf/RetainPtr.h>
 #include <wtf/TZoneMalloc.h>
+#include <wtf/ThreadSafeRefCounted.h>
+#include <wtf/Vector.h>
 
 OBJC_CLASS CALayer;
 OBJC_CLASS WKMirrorContainerLayer;
@@ -45,6 +48,26 @@ class RemoteLayerTreeDrawingAreaProxy;
 class RemoteLayerTreeTransaction;
 struct MainFrameData;
 
+class RemoteLayerTreeMirrorLayers : public ThreadSafeRefCounted<RemoteLayerTreeMirrorLayers, WTF::DestructionThread::Main> {
+    WTF_MAKE_TZONE_ALLOCATED(RemoteLayerTreeMirrorLayers);
+public:
+    static Ref<RemoteLayerTreeMirrorLayers> create() { return adoptRef(*new RemoteLayerTreeMirrorLayers); }
+
+    struct Layers {
+        RetainPtr<CALayer> primaryLayer;
+        RetainPtr<CALayer> mirrorLayer;
+    };
+    void setLayers(Vector<Layers>&&);
+
+    void copyGeometryFromPrimaryLayers() const;
+
+private:
+    RemoteLayerTreeMirrorLayers() = default;
+
+    mutable Lock m_lock;
+    Vector<Layers> m_layers WTF_GUARDED_BY_LOCK(m_lock);
+};
+
 class RemoteLayerTreeMirror {
     WTF_MAKE_TZONE_ALLOCATED(RemoteLayerTreeMirror);
     WTF_MAKE_NONCOPYABLE(RemoteLayerTreeMirror);
@@ -55,6 +78,7 @@ public:
     const RemoteLayerTreeHost& host() const LIFETIME_BOUND { return m_host; }
 
     CALayer *layer() const;
+    Ref<RemoteLayerTreeMirrorLayers> layers() const { return m_threadSafeLayers; }
 
     void willRequestFullState(WebCore::ProcessIdentifier);
     void didReceiveFullState(const IPC::Connection&, WebCore::ProcessIdentifier, const RemoteLayerTreeFullState&, bool hasMainFrame, const RemoteLayerTreeHost& primaryHost);
@@ -66,16 +90,20 @@ public:
     // CA drops the animations of layers committed outside of a context, as the mirror is until its layer is parented.
     void copyAnimationsFromPrimaryTree(const RemoteLayerTreeHost& primaryHost);
 
-    void processDidTerminate(WebCore::ProcessIdentifier);
+    void copyGeometryFromPrimaryTree();
+
+    void processDidTerminate(WebCore::ProcessIdentifier, const RemoteLayerTreeHost& primaryHost);
     void processDidLeavePage(WebCore::ProcessIdentifier);
 
 private:
     void copyContentsFromPrimaryLayer(WebCore::PlatformLayerIdentifier, const RemoteLayerTreeHost& primaryHost);
     void copyAnimationsFromPrimaryLayer(WebCore::PlatformLayerIdentifier, const RemoteLayerTreeHost& primaryHost);
     void updateLayerFrom(const RemoteLayerTreeHost& primaryHost);
+    void updateThreadSafeLayers(const RemoteLayerTreeHost& primaryHost);
 
     RemoteLayerTreeHost m_host;
     const RetainPtr<WKMirrorContainerLayer> m_mirrorRootLayer;
+    const Ref<RemoteLayerTreeMirrorLayers> m_threadSafeLayers;
     HashSet<WebCore::ProcessIdentifier> m_processesAwaitingFullState;
 };
 

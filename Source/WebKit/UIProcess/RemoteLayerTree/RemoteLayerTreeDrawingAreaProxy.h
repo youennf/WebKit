@@ -175,6 +175,8 @@ public:
     bool isMirrorLayer(CALayer *) const;
     void mirrorDidEnterLayerTree();
 
+    void updateMirrorGeometry();
+
     RetainPtr<CALayer> layerWithIDForTesting(WebCore::PlatformLayerIdentifier) const;
 
     void viewWillStartLiveResize() final;

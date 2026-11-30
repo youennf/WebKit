@@ -34,6 +34,7 @@
 #import "NativeWebWheelEvent.h"
 #import "RemoteLayerTreeDrawingAreaProxyMac.h"
 #import "RemoteLayerTreeHost.h"
+#import "RemoteLayerTreeMirror.h"
 #import "RemoteLayerTreeNode.h"
 #import "RemoteScrollingCoordinatorProxyMac.h"
 #import "RemoteScrollingTree.h"
@@ -570,11 +571,27 @@ void RemoteLayerTreeEventDispatcher::updateLayerPositionsAndAnimations()
     }
 #endif
 
+    if (RefPtr mirrorLayers = this->mirrorLayers())
+        mirrorLayers->copyGeometryFromPrimaryLayers();
+
     // Because we call -[CAPresentationModifier setUpdatesAsynchronously:NO] on the
     // presentation modifier groups used for animations, they need to be explicitly
     // flushed with the current transaction, so we must commit here to let the render
     // server see scroll position changes and animated values together.
     [CATransaction flush];
+}
+
+void RemoteLayerTreeEventDispatcher::setMirrorLayers(RefPtr<RemoteLayerTreeMirrorLayers>&& mirrorLayers)
+{
+    ASSERT(isMainRunLoop());
+    Locker locker { m_mirrorLayersLock };
+    m_mirrorLayers = WTF::move(mirrorLayers);
+}
+
+RefPtr<RemoteLayerTreeMirrorLayers> RemoteLayerTreeEventDispatcher::mirrorLayers()
+{
+    Locker locker { m_mirrorLayersLock };
+    return m_mirrorLayers;
 }
 
 void RemoteLayerTreeEventDispatcher::scheduleDelayedRenderingUpdateDetectionTimer(Seconds delay)

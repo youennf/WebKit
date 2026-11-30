@@ -72,6 +72,8 @@ private:
     void applyScrollingTreeLayerPositionsAfterCommit() override;
     void flushMainThreadTransactionIfNeeded() override;
 
+    void setMirrorLayers(RefPtr<RemoteLayerTreeMirrorLayers>&&) final;
+
 #if ENABLE(THREADED_ANIMATIONS)
     void willCommitLayerAndScrollingTrees() override WTF_ACQUIRES_LOCK(m_eventDispatcher->m_animationLock);
     void didCommitLayerAndScrollingTrees() override WTF_RELEASES_LOCK(m_eventDispatcher->m_animationLock);

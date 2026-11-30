@@ -56,6 +56,7 @@ namespace WebKit {
 
 class NativeWebWheelEvent;
 class RemoteLayerTreeHost;
+class RemoteLayerTreeMirrorLayers;
 class RemoteLayerTreeNode;
 class RemoteScrollingCoordinatorTransaction;
 class RemoteScrollingTree;
@@ -160,6 +161,9 @@ public:
     
     virtual void willCommitLayerAndScrollingTrees() { }
     virtual void didCommitLayerAndScrollingTrees() { }
+
+    // Lets platforms that move layers on the scrolling thread update the mirror layers there too.
+    virtual void setMirrorLayers(RefPtr<RemoteLayerTreeMirrorLayers>&&) { }
 
 #if ENABLE(OVERLAY_REGIONS_IN_EVENT_REGION)
     virtual void updateOverlayRegions(const Vector<WebCore::PlatformLayerIdentifier>& destroyedLayers = { }) { }
