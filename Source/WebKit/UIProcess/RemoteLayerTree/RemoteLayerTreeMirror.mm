@@ -31,6 +31,7 @@
 #import "RemoteLayerTreeDrawingAreaProxy.h"
 #import "RemoteLayerTreeTransaction.h"
 #import <QuartzCore/QuartzCore.h>
+#import <pal/spi/cocoa/QuartzCoreSPI.h>
 #import <wtf/Borrow.h>
 #import <wtf/MainThread.h>
 #import <wtf/TZoneMallocInlines.h>
@@ -169,8 +170,11 @@ void RemoteLayerTreeMirror::didCommitTransactionToPrimaryTree(const IPC::Connect
     if (!transaction.createdLayers().isEmpty() || !transaction.destroyedLayers().isEmpty())
         updateThreadSafeLayers(primaryHost);
 
-    for (auto layerID : transaction.changedLayerProperties().keys())
+    for (auto& [layerID, properties] : transaction.changedLayerProperties()) {
         copyContentsFromPrimaryLayer(layerID, primaryHost);
+        if (properties->changedProperties.contains(LayerChange::AnimationsChanged))
+            copyPresentationModifiersFromPrimaryLayer(layerID, primaryHost);
+    }
 
     updateLayerFrom(primaryHost);
 }
@@ -203,6 +207,20 @@ void RemoteLayerTreeMirror::copyAnimationsFromPrimaryLayer(WebCore::PlatformLaye
         [animation setDelegate:nil];
         [mirrorLayer addAnimation:animation.get() forKey:key];
     }
+
+    copyPresentationModifiersFromPrimaryLayer(layerID, primaryHost);
+}
+
+void RemoteLayerTreeMirror::copyPresentationModifiersFromPrimaryLayer(WebCore::PlatformLayerIdentifier layerID, const RemoteLayerTreeHost& primaryHost)
+{
+    RetainPtr primaryLayer = primaryHost.layerForID(layerID);
+    RetainPtr mirrorLayer = m_host.layerForID(layerID);
+    if (!primaryLayer || !mirrorLayer)
+        return;
+
+    RetainPtr presentationModifiers = [primaryLayer presentationModifiers];
+    if ([presentationModifiers count] || [[mirrorLayer presentationModifiers] count])
+        [mirrorLayer setPresentationModifiers:presentationModifiers];
 }
 
 void RemoteLayerTreeMirror::copyAnimationsFromPrimaryTree(const RemoteLayerTreeHost& primaryHost)

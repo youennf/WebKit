@@ -579,6 +579,13 @@ static void dumpCALayer(TextStream& ts, CALayer *layer, bool traverse, _WKCALaye
         }
     }
 
+    if (options & _WKCALayerTreeAsTextOptionsIncludePresentationModifiers) {
+        RetainPtr presentationModifiers = [layer presentationModifiers];
+        // FIXME: Remove the suppression once https://github.com/llvm/llvm-project/pull/230818 is deployed (rdar://189710680).
+        for (SUPPRESS_UNRETAINED_LOCAL CAPresentationModifier *presentationModifier in presentationModifiers.get())
+            ts.dumpProperty("presentation modifier"_s, String([presentationModifier keyPath]));
+    }
+
     if (!traverse)
         return;
 

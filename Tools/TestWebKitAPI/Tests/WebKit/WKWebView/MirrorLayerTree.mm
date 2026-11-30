@@ -48,7 +48,8 @@ static constexpr _WKCALayerTreeAsTextOptions mirrorComparisonOptions = _WKCALaye
     | _WKCALayerTreeAsTextOptionsIncludeTransforms
     | _WKCALayerTreeAsTextOptionsIncludeVisibility
     | _WKCALayerTreeAsTextOptionsIncludeContents
-    | _WKCALayerTreeAsTextOptionsIncludeAnimations;
+    | _WKCALayerTreeAsTextOptionsIncludeAnimations
+    | _WKCALayerTreeAsTextOptionsIncludePresentationModifiers;
 
 // Video layers are compared by the context they host rather than by class or name.
 static constexpr _WKCALayerTreeAsTextOptions videoComparisonOptions = mirrorComparisonOptions & ~(_WKCALayerTreeAsTextOptionsIncludeLayerClasses | _WKCALayerTreeAsTextOptionsIncludeNames);
@@ -302,6 +303,14 @@ TEST(MirrorLayerTree, ThreadedAnimations)
     [webView synchronouslyLoadHTMLString:animationContent];
     [webView waitForNextPresentationUpdate];
 
+    auto waitForPresentationModifierInPrimaryTree = [&](NSString *keyPath, bool isExpected) {
+        RetainPtr presentationModifier = [@"presentation modifier " stringByAppendingString:keyPath];
+        EXPECT_TRUE(Util::waitFor([&] {
+            return [[webView _caLayerTreeAsTextWithOptions:mirrorComparisonOptions] containsString:presentationModifier.get()] == isExpected;
+        }));
+    };
+    waitForPresentationModifierInPrimaryTree(@"transform", true);
+
     // These animations started before the mirror, so they come with its full state.
     LayerTreeMirror mirror(webView);
     ASSERT_NOT_NULL(mirror.layer());
@@ -309,6 +318,11 @@ TEST(MirrorLayerTree, ThreadedAnimations)
 
     // This one goes through regular commits.
     [webView objectByEvaluatingJavaScript:@"document.getElementById('later').classList.add('fading'); 1"];
+    waitForPresentationModifierInPrimaryTree(@"opacity", true);
+    mirror.waitUntilMatchesPrimaryTree();
+
+    [webView objectByEvaluatingJavaScript:@"document.getElementById('later').classList.remove('fading'); 1"];
+    waitForPresentationModifierInPrimaryTree(@"opacity", false);
     mirror.waitUntilMatchesPrimaryTree();
 }
 

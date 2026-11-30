@@ -98,6 +98,7 @@ public:
 private:
     void copyContentsFromPrimaryLayer(WebCore::PlatformLayerIdentifier, const RemoteLayerTreeHost& primaryHost);
     void copyAnimationsFromPrimaryLayer(WebCore::PlatformLayerIdentifier, const RemoteLayerTreeHost& primaryHost);
+    void copyPresentationModifiersFromPrimaryLayer(WebCore::PlatformLayerIdentifier, const RemoteLayerTreeHost& primaryHost);
     void updateLayerFrom(const RemoteLayerTreeHost& primaryHost);
     void updateThreadSafeLayers(const RemoteLayerTreeHost& primaryHost);
 

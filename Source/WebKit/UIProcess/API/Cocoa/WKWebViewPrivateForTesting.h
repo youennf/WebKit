@@ -75,6 +75,7 @@ typedef NS_OPTIONS(NSUInteger, _WKCALayerTreeAsTextOptions) {
     _WKCALayerTreeAsTextOptionsIncludeVisibility = 1 << 5,
     _WKCALayerTreeAsTextOptionsIncludeContents = 1 << 6,
     _WKCALayerTreeAsTextOptionsIncludeAnimations = 1 << 7,
+    _WKCALayerTreeAsTextOptionsIncludePresentationModifiers = 1 << 8,
 };
 
 // What WebKit's capture permission prompt would show, kept current while it is up.
