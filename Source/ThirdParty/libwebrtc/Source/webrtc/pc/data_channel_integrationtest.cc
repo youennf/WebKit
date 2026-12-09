@@ -49,6 +49,7 @@
 #include "rtc_base/ssl_stream_adapter.h"
 #include "rtc_base/strings/string_builder.h"
 #include "rtc_base/task_queue_for_test.h"
+#include "rtc_base/thread.h"
 #include "rtc_base/virtual_socket_server.h"
 #include "test/gmock.h"
 #include "test/gtest.h"
@@ -342,6 +343,30 @@ TEST_P(DataChannelIntegrationTest,
   EXPECT_FALSE(last_error.ok());
   EXPECT_FALSE(std::string(last_error.message()).empty());
   EXPECT_EQ(RTCErrorType::NETWORK_ERROR, last_error.type());
+}
+
+TEST_P(DataChannelIntegrationTest, SendFromOnDataChannelSucceeds) {
+  ASSERT_TRUE(CreatePeerConnectionWrappers());
+  ConnectFakeSignaling();
+  Thread* test_thread = Thread::Current();
+  std::optional<RTCError> send_result;
+  callee()->SetDataChannelHandler([&](DataChannelInterface* channel) {
+    channel->SendAsync(DataBuffer("hello"), [&](RTCError err) {
+      test_thread->PostTask(
+          [&, err = std::move(err)] { send_result = std::move(err); });
+    });
+  });
+  caller()->CreateDataChannel();
+  caller()->CreateAndSetAndSignalOffer();
+  ASSERT_TRUE(WaitUntil([&] { return SignalingStateStable(); }));
+  ASSERT_TRUE(WaitUntil([&] { return send_result.has_value(); }));
+  EXPECT_TRUE(send_result->ok()) << *send_result;
+  EXPECT_THAT(
+      WaitUntil(
+          [&] { return caller()->data_observer()->received_message_count(); },
+          Eq(1u)),
+      IsRtcOk());
+  EXPECT_EQ("hello", caller()->data_observer()->last_message());
 }
 
 // This test sets up a call between two parties with an SCTP
@@ -1379,22 +1404,6 @@ TEST_P(DataChannelIntegrationTest,
 
 TEST_P(DataChannelIntegrationTest,
        DISABLED_ON_ANDROID(SomeQueuedPacketsGetDroppedInMaxRetransmitsMode)) {
-#if defined(WEBRTC_WEBKIT_BUILD)
-  // The (kUnifiedPlan, allow_media=true) instance passes deterministically
-  // when run alone (10/10 with received=9639 of 10000, last_message="After
-  // block") but is flaky inside the full `webrtc_unittests` binary -- after
-  // ~4000 prior tests, timing/load drift causes ~2500 additional packets
-  // to actually hit the wire (and thus drop with maxRetransmits=0) instead
-  // of being queue-cancelled, blowing the upstream "100-500 dropped" bound.
-  // Bisecting the contaminating predecessor across the rest of the suite is
-  // out of scope; skip just this one parameter when running in-suite.  To
-  // re-exercise this case, run with `--gtest_filter=...
-  // SomeQueuedPacketsGetDroppedInMaxRetransmitsMode/3`.
-  if (std::get<0>(GetParam()) == SdpSemantics::kUnifiedPlan &&
-      std::get<1>(GetParam())) {
-    GTEST_SKIP() << "Flaky in full-suite context (passes 10/10 in isolation)";
-  }
-#endif
   CreatePeerConnectionWrappers();
   ConnectFakeSignaling();
   DataChannelInit init;

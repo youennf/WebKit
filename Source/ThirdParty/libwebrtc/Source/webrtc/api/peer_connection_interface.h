@@ -855,9 +855,7 @@ class RTC_EXPORT PeerConnectionInterface : public RefCountInterface {
   // is removed; remove default implementation once upstream is updated.
   virtual RTCError RemoveTrackOrError(
       scoped_refptr<RtpSenderInterface> /* sender */) {
-#if !defined(WEBRTC_WEBKIT_BUILD)
     RTC_CHECK_NOTREACHED();
-#endif
     return RTCError();
   }
 
@@ -1290,6 +1288,11 @@ void AbslStringify(Sink& sink,
 
 // PeerConnection callback interface, used for RTCPeerConnection events.
 // Application should implement these methods.
+//
+// The PeerConnection may still be running the operation that triggered a
+// callback when the callback is made. Releasing the last reference to the
+// PeerConnection from within a callback is therefore not supported; release it
+// from a separate task instead.
 class PeerConnectionObserver {
  public:
   virtual ~PeerConnectionObserver() = default;

@@ -726,11 +726,19 @@ int TurnPort::SendTo(std::span<const uint8_t> data,
                      const SocketAddress& addr,
                      const AsyncSocketPacketOptions& options,
                      bool payload) {
-  // Try to find an entry for this specific address; we should have one.
-  TurnEntry* entry = FindEntry(addr);
-  RTC_DCHECK(entry);
-
   if (!ready()) {
+    error_ = ENOTCONN;
+    return SOCKET_ERROR;
+  }
+
+  // Try to find an entry for this specific address. An entry is normally
+  // present, but `Port` may try to send STUN error responses to addresses
+  // for which no entry exists, e.g. when a remote peer sends a request from
+  // an unpaired port on an IP address that has a TURN permission.
+  TurnEntry* entry = FindEntry(addr);
+  if (!entry) {
+    RTC_LOG(LS_WARNING) << ToString() << ": No TurnEntry for "
+                        << addr.ToSensitiveString() << ", dropping packet.";
     error_ = ENOTCONN;
     return SOCKET_ERROR;
   }
@@ -910,32 +918,19 @@ void TurnPort::ResolveTurnAddress(const SocketAddress& address) {
                    << address.ToSensitiveString();
   resolver_ = socket_factory()->CreateAsyncDnsResolver();
   auto callback = [this] {
-#if WEBRTC_WEBKIT_BUILD
-    // If DNS resolve is failed when trying to connect to the server,
-#else
     // If DNS resolve is failed when trying to connect to the server using TCP,
-#endif
     // one of the reason could be due to DNS queries blocked by firewall.
     // In such cases we will try to connect to the server with hostname,
     // assuming socket layer will resolve the hostname through a HTTP proxy (if
     // any).
     auto& result = resolver_->result();
     if (result.GetError() != 0 && (server_address_.proto == PROTO_TCP ||
-#if WEBRTC_WEBKIT_BUILD
-                                   server_address_.proto == PROTO_UDP ||
-#endif
                                    server_address_.proto == PROTO_TLS ||
                                    server_address_.proto == PROTO_DTLS)) {
       if (!CreateTurnClientSocket()) {
         OnAllocateError(STUN_ERROR_SERVER_NOT_REACHABLE,
                         "TURN host lookup received error.");
       }
-#if WEBRTC_WEBKIT_BUILD
-      if (server_address_.proto == PROTO_UDP) {
-        // Send request if UDP, for TCP & TLS, this will be sent by OnSocketConnect.
-        SendRequest(new TurnAllocateRequest(this), 0);
-      }
-#endif
       return;
     }
 
