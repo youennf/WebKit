@@ -464,6 +464,12 @@ class RtpVideoStreamReceiver2 : public RecoveredPacketReceiver,
   scoped_refptr<RtpVideoStreamReceiverFrameTransformerDelegate>
       frame_transformer_delegate_ RTC_GUARDED_BY(network_queue_);
 
+#if defined(WEBRTC_WEBKIT_BUILD)
+  std::deque<int64_t> observedFrameTimeStamps_;
+  double observedFrameRate_ { 0 };
+  uint64_t frameCount_ { 0 };
+#endif
+
   SeqNumUnwrapper<uint16_t> rtp_seq_num_unwrapper_
       RTC_GUARDED_BY(network_queue_);
   std::optional<int64_t> newest_media_seq_num_ RTC_GUARDED_BY(network_queue_);
