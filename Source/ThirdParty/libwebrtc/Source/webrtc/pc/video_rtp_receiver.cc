@@ -112,6 +112,20 @@ RtpParameters VideoRtpReceiver::GetParameters() const {
              : video_channel->GetDefaultRtpReceiveParameters();
 }
 
+#if defined(WEBRTC_WEBKIT_BUILD)
+void VideoRtpReceiver::GenerateKeyFrame()
+{
+  RTC_DCHECK_RUN_ON(&signaling_thread_checker_);
+  network_thread_->BlockingCall([&] {
+    RTC_DCHECK_RUN_ON(network_thread_);
+    VideoMediaReceiveChannelInterface* video_channel = video_media_channel();
+    if (video_channel) {
+      video_channel->RequestRecvKeyFrame(signaled_ssrc_.value_or(0));
+    }
+  });
+}
+#endif
+
 void VideoRtpReceiver::Stop() {
   RTC_DCHECK_RUN_ON(&signaling_thread_checker_);
   RtpReceiverBase::Stop();
