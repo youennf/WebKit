@@ -250,7 +250,11 @@ class LoggingConfig {
 
  private:
   LoggingSeverity min_severity_ = LS_INFO;
+#if !defined(NDEBUG) && !defined(WEBRTC_WEBKIT_BUILD)
   LoggingSeverity debug_severity_ = LS_INFO;
+#else
+  LoggingSeverity debug_severity_ = LS_NONE;
+#endif
   bool log_thread_ = false;
   bool log_timestamp_ = false;
   bool log_queue_name_ = false;
@@ -304,7 +308,7 @@ class LogMetadata {
   // both with a single instruction.)
   uint32_t line_and_sev_;
 };
-static_assert(std::is_trivial<LogMetadata>::value, "");
+static_assert(std::is_trivially_copyable_v<LogMetadata> && std::is_trivially_default_constructible_v<LogMetadata>, "");
 
 struct LogMetadataErr {
   LogMetadata meta;
@@ -631,6 +635,8 @@ class LogMessage {
   // These are the available logging channels
   //  Debug: Debug console on Windows, otherwise stderr
   static void LogToDebug(LoggingSeverity min_sev);
+  static LoggingSeverity GetLogToDebug();
+
   // Sets whether logs will be directed to stderr in debug mode.
   [[deprecated("Use LoggingConfig::set_log_to_stderr() instead.")]]
   static void SetLogToStderr(bool log_to_stderr);
@@ -641,15 +647,10 @@ class LogMessage {
   // If `stream` is the first stream added to the system, we might miss some
   // early concurrent log statement happening from another thread happening near
   // this instant.
-  [[deprecated(
-      "Use LoggingConfig::AddSink() and InitializeLogging() instead.")]]
   static void AddLogToStream(LogSink* stream, LoggingSeverity min_sev);
   // Removes the specified stream, without destroying it. When the method
   // has completed, it's guaranteed that `stream` will receive no more logging
   // calls.
-  [[deprecated(
-      "Removing sinks is not supported. Tests can use "
-      "ResetLoggingForTesting().")]]
   static void RemoveLogToStream(LogSink* stream);
   // Testing against MinLogSeverity allows code to avoid potentially expensive
   // logging operations by pre-checking the logging level.
