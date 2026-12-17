@@ -8112,6 +8112,15 @@ WebRTCWebCoreVideoDecoderEnabled:
   condition: ENABLE(WEB_RTC)
   defaultValue: false
 
+WebRTCWebCoreVideoEncoderEnabled:
+  type: bool
+  status: testable
+  category: media
+  humanReadableName: "WebRTC encoding with WebCore video encoders"
+  humanReadableDescription: "Enable WebRTC video encoding using WebCore VideoEncoder objects"
+  condition: ENABLE(WEB_RTC)
+  defaultValue: false
+
 WebSQLEnabled:
   type: bool
   status: embedder

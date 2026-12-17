@@ -451,7 +451,8 @@ webrtc::EncodedImageCallback::Result LibWebRTCVPXInternalVideoEncoder::OnEncoded
         m_duration,
         frameTemporalIndex,
         m_rotation,
-        m_isMirrored
+        m_isMirrored,
+        encodedImage.qp_ >= 0 ? std::optional<int> { encodedImage.qp_ } : std::nullopt
     };
 
     if (m_shouldCallDescriptionCallback) {

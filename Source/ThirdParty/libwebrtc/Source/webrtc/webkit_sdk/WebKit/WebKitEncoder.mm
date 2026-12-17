@@ -28,12 +28,15 @@
 #include "WebKitUtilities.h"
 #include "absl/strings/match.h"
 #include "api/video/video_frame.h"
+#include "api/video_codecs/video_codec.h"
 #include "components/video_codec/RTCCodecSpecificInfoH264+Private.h"
 #include "media/base/media_constants.h"
 #include "media/engine/simulcast_encoder_adapter.h"
 #include "modules/video_coding/codecs/av1/av1_svc_config.h"
 #include "modules/video_coding/codecs/vp8/vp8_scalability.h"
+#include "modules/video_coding/codecs/interface/common_constants.h"
 #include "modules/video_coding/codecs/vp9/include/vp9.h"
+#include "modules/video_coding/codecs/vp9/include/vp9_globals.h"
 #include "modules/video_coding/utility/simulcast_utility.h"
 #include "webkit_sdk/objc/api/peerconnection/RTCEncodedImage+Private.h"
 #include "webkit_sdk/objc/api/peerconnection/RTCVideoCodecInfo+Private.h"
@@ -158,8 +161,9 @@ namespace webrtc {
 
 class VideoEncoderFactoryWithSimulcast final : public VideoEncoderFactory {
 public:
-    explicit VideoEncoderFactoryWithSimulcast(std::unique_ptr<VideoEncoderFactory>&& factory)
+    VideoEncoderFactoryWithSimulcast(std::unique_ptr<VideoEncoderFactory>&& factory, bool useWebKitEncoderScalabilityModes)
         : m_internalEncoderFactory(std::move(factory))
+        , m_useWebKitEncoderScalabilityModes(useWebKitEncoderScalabilityModes)
     {
     }
 
@@ -168,7 +172,17 @@ public:
 
 private:
     const std::unique_ptr<VideoEncoderFactory> m_internalEncoderFactory;
+    const bool m_useWebKitEncoderScalabilityModes { false };
 };
+
+// WebKit encoders support temporal scalability for VP8, VP9 and AV1.
+static absl::InlinedVector<ScalabilityMode, kScalabilityModeCount> webKitEncoderSupportedScalabilityModes(const SdpVideoFormat& format)
+{
+    if (absl::EqualsIgnoreCase(format.name, kVp8CodecName) || absl::EqualsIgnoreCase(format.name, kVp9CodecName) || absl::EqualsIgnoreCase(format.name, kAv1CodecName))
+        return { ScalabilityMode::kL1T1, ScalabilityMode::kL1T2, ScalabilityMode::kL1T3 };
+
+    return { ScalabilityMode::kL1T1 };
+}
 
 static absl::InlinedVector<ScalabilityMode, kScalabilityModeCount> supportedScalabilityModes(const SdpVideoFormat& format)
 {
@@ -196,7 +210,9 @@ std::vector<SdpVideoFormat> VideoEncoderFactoryWithSimulcast::GetSupportedFormat
 {
     auto formats = m_internalEncoderFactory->GetSupportedFormats();
     for (auto& format : formats) {
-        if (format.scalability_modes.empty())
+        if (m_useWebKitEncoderScalabilityModes)
+            format.scalability_modes = webKitEncoderSupportedScalabilityModes(format);
+        else if (format.scalability_modes.empty())
             format.scalability_modes = supportedScalabilityModes(format);
     }
     return formats;
@@ -207,14 +223,7 @@ std::unique_ptr<VideoEncoder> VideoEncoderFactoryWithSimulcast::Create(const web
     return std::make_unique<SimulcastEncoderAdapter>(environment, m_internalEncoderFactory.get(), nullptr, format);
 }
 
-struct VideoEncoderCallbacks {
-    VideoEncoderCreateCallback createCallback;
-    VideoEncoderReleaseCallback releaseCallback;
-    VideoEncoderInitializeCallback initializeCallback;
-    VideoEncoderEncodeCallback encodeCallback;
-    VideoEncoderRegisterEncodeCompleteCallback registerEncodeCompleteCallback;
-    VideoEncoderSetRatesCallback setRatesCallback;
-};
+using VideoEncoderCallbacks = WebKitVideoEncoderCallbacks;
 
 static VideoEncoderCallbacks& videoEncoderCallbacks() {
     static VideoEncoderCallbacks callbacks;
@@ -234,7 +243,7 @@ void setVideoEncoderCallbacks(VideoEncoderCreateCallback createCallback, VideoEn
 
 class RemoteVideoEncoder final : public webrtc::VideoEncoder {
 public:
-    explicit RemoteVideoEncoder(WebKitVideoEncoder);
+    RemoteVideoEncoder(WebKitVideoEncoder, VideoCodecType, const VideoEncoderCallbacks&);
     ~RemoteVideoEncoder();
 
 private:
@@ -246,11 +255,13 @@ private:
     EncoderInfo GetEncoderInfo() const final;
 
     WebKitVideoEncoder m_internalEncoder;
+    const VideoCodecType m_codecType;
+    const VideoEncoderCallbacks m_callbacks;
 };
 
 class RemoteVideoEncoderFactory final : public VideoEncoderFactory {
 public:
-    explicit RemoteVideoEncoderFactory(std::unique_ptr<VideoEncoderFactory>&&);
+    RemoteVideoEncoderFactory(std::unique_ptr<VideoEncoderFactory>&&, std::optional<VideoEncoderCallbacks>&&);
     ~RemoteVideoEncoderFactory() = default;
 
 private:
@@ -258,40 +269,57 @@ private:
     std::vector<SdpVideoFormat> GetSupportedFormats() const final { return m_internalFactory->GetSupportedFormats(); }
 
     std::unique_ptr<VideoEncoderFactory> m_internalFactory;
+    // If not set, the callbacks given to setVideoEncoderCallbacks are used.
+    const std::optional<VideoEncoderCallbacks> m_callbacks;
 };
 
-RemoteVideoEncoderFactory::RemoteVideoEncoderFactory(std::unique_ptr<VideoEncoderFactory>&& factory)
+RemoteVideoEncoderFactory::RemoteVideoEncoderFactory(std::unique_ptr<VideoEncoderFactory>&& factory, std::optional<VideoEncoderCallbacks>&& callbacks)
     : m_internalFactory(std::move(factory))
+    , m_callbacks(std::move(callbacks))
 {
 }
 
 std::unique_ptr<VideoEncoder> RemoteVideoEncoderFactory::Create(const Environment& environment, const SdpVideoFormat& format)
 {
-    if (!videoEncoderCallbacks().createCallback)
+    auto& callbacks = m_callbacks ? *m_callbacks : videoEncoderCallbacks();
+    if (!callbacks.createCallback)
         return m_internalFactory->Create(environment, format);
 
-    auto internalEncoder = videoEncoderCallbacks().createCallback(format);
+    auto internalEncoder = callbacks.createCallback(format);
     if (!internalEncoder)
         return m_internalFactory->Create(environment, format);
 
-    return std::make_unique<RemoteVideoEncoder>(internalEncoder);
+    return std::make_unique<RemoteVideoEncoder>(internalEncoder, PayloadStringToCodecType(format.name), callbacks);
+}
+
+static std::unique_ptr<webrtc::VideoEncoderFactory> createWebKitEncoderFactory(WebKitH265 supportsH265, WebKitVP9 supportsVP9, WebKitAv1 supportsAv1, std::optional<VideoEncoderCallbacks>&& callbacks)
+{
+    auto internalFactory = ObjCToNativeVideoEncoderFactory([[RTCDefaultVideoEncoderFactory alloc] initWithH265: supportsH265 == WebKitH265::On vp9Profile0:supportsVP9 > WebKitVP9::Off vp9Profile2:supportsVP9 == WebKitVP9::Profile0And2 av1:supportsAv1 == WebKitAv1::On]);
+
+    bool useWebKitEncoderScalabilityModes = !!callbacks;
+    return std::make_unique<VideoEncoderFactoryWithSimulcast>(std::make_unique<RemoteVideoEncoderFactory>(std::move(internalFactory), std::move(callbacks)), useWebKitEncoderScalabilityModes);
 }
 
 std::unique_ptr<webrtc::VideoEncoderFactory> createWebKitEncoderFactory(WebKitH265 supportsH265, WebKitVP9 supportsVP9, WebKitAv1 supportsAv1)
 {
-    auto internalFactory = ObjCToNativeVideoEncoderFactory([[RTCDefaultVideoEncoderFactory alloc] initWithH265: supportsH265 == WebKitH265::On vp9Profile0:supportsVP9 > WebKitVP9::Off vp9Profile2:supportsVP9 == WebKitVP9::Profile0And2 av1:supportsAv1 == WebKitAv1::On]);
-
-    return std::make_unique<VideoEncoderFactoryWithSimulcast>(std::make_unique<RemoteVideoEncoderFactory>(std::move(internalFactory)));
+    return createWebKitEncoderFactory(supportsH265, supportsVP9, supportsAv1, std::nullopt);
 }
 
-RemoteVideoEncoder::RemoteVideoEncoder(WebKitVideoEncoder internalEncoder)
+std::unique_ptr<webrtc::VideoEncoderFactory> createWebKitEncoderFactory(WebKitH265 supportsH265, WebKitVP9 supportsVP9, WebKitAv1 supportsAv1, const WebKitVideoEncoderCallbacks& callbacks)
+{
+    return createWebKitEncoderFactory(supportsH265, supportsVP9, supportsAv1, std::optional<VideoEncoderCallbacks> { callbacks });
+}
+
+RemoteVideoEncoder::RemoteVideoEncoder(WebKitVideoEncoder internalEncoder, VideoCodecType codecType, const VideoEncoderCallbacks& callbacks)
     : m_internalEncoder(internalEncoder)
+    , m_codecType(codecType)
+    , m_callbacks(callbacks)
 {
 }
 
 RemoteVideoEncoder::~RemoteVideoEncoder()
 {
-    videoEncoderCallbacks().releaseCallback(m_internalEncoder);
+    m_callbacks.releaseCallback(m_internalEncoder);
 }
 
 int32_t RemoteVideoEncoder::InitEncode(const VideoCodec* codec, const Settings&)
@@ -299,7 +327,7 @@ int32_t RemoteVideoEncoder::InitEncode(const VideoCodec* codec, const Settings&)
     if (SimulcastUtility::NumberOfSimulcastStreams(*codec) > 1)
         return WEBRTC_VIDEO_CODEC_ERR_SIMULCAST_PARAMETERS_NOT_SUPPORTED;
 
-    return videoEncoderCallbacks().initializeCallback(m_internalEncoder, *codec);
+    return m_callbacks.initializeCallback(m_internalEncoder, *codec);
 }
 
 int32_t RemoteVideoEncoder::Release()
@@ -318,18 +346,42 @@ int32_t RemoteVideoEncoder::Encode(const VideoFrame& frame, const std::vector<Vi
         }
     }
 
-    return videoEncoderCallbacks().encodeCallback(m_internalEncoder, frame, shouldEncodeKeyFrame);
+    return m_callbacks.encodeCallback(m_internalEncoder, frame, shouldEncodeKeyFrame);
 }
 
 void RemoteVideoEncoder::SetRates(const RateControlParameters& rates)
 {
-    videoEncoderCallbacks().setRatesCallback(m_internalEncoder, rates);
+    m_callbacks.setRatesCallback(m_internalEncoder, rates);
 }
 
 RemoteVideoEncoder::EncoderInfo RemoteVideoEncoder::GetEncoderInfo() const
 {
     EncoderInfo info;
     info.supports_native_handle = true;
+
+    // QP thresholds are taken from the libwebrtc VP8, VP9 and AV1 encoders.
+    switch (m_codecType) {
+    case kVideoCodecVP8:
+        info.implementation_name = "WebKitVideoEncoder";
+        info.is_hardware_accelerated = false;
+        info.scaling_settings = ScalingSettings(29, 95);
+        return info;
+    case kVideoCodecVP9:
+        info.implementation_name = "WebKitVideoEncoder";
+        info.is_hardware_accelerated = false;
+        info.scaling_settings = ScalingSettings(149, 205);
+        return info;
+    case kVideoCodecAV1:
+        info.implementation_name = "WebKitVideoEncoder";
+        info.is_hardware_accelerated = false;
+        info.scaling_settings = ScalingSettings(145, 205);
+        return info;
+    case kVideoCodecGeneric:
+    case kVideoCodecH264:
+    case kVideoCodecH265:
+        break;
+    }
+
     info.implementation_name = "RemoteVideoToolBox";
     info.is_hardware_accelerated = true;
 
@@ -343,7 +395,7 @@ RemoteVideoEncoder::EncoderInfo RemoteVideoEncoder::GetEncoderInfo() const
 
 int32_t RemoteVideoEncoder::RegisterEncodeCompleteCallback(EncodedImageCallback* callback)
 {
-    return videoEncoderCallbacks().registerEncodeCompleteCallback(m_internalEncoder, callback);
+    return m_callbacks.registerEncodeCompleteCallback(m_internalEncoder, callback);
 }
 
 static inline VideoRotation fromEncoded(WebKitEncodedVideoRotation encoded)
@@ -374,6 +426,56 @@ static inline WebKitEncodedVideoRotation toEncoded(VideoRotation rotation)
     }
 }
 
+static uint8_t temporalIndex(const WebKitEncodedFrameInfo& info)
+{
+    return info.numberOfTemporalLayers > 1 && info.temporalIndex >= 0 ? static_cast<uint8_t>(info.temporalIndex) : kNoTemporalIdx;
+}
+
+static void fillVP8CodecSpecificInfo(CodecSpecificInfoVP8& vp8Info, const WebKitEncodedFrameInfo& info)
+{
+    vp8Info.nonReference = false;
+    vp8Info.temporalIdx = temporalIndex(info);
+    vp8Info.layerSync = false;
+    vp8Info.keyIdx = kNoKeyIdx;
+}
+
+// WebKit encoders do not expose VP9 reference structures. We describe frames in flexible mode, assuming the usual temporal layering:
+// with two layers, the pattern is 0, 1 and with three layers, the pattern is 0, 2, 1, 2, each frame referencing the closest frame of a lower layer.
+static void fillVP9CodecSpecificInfo(CodecSpecificInfoVP9& vp9Info, const WebKitEncodedFrameInfo& info)
+{
+    bool isKeyFrame = info.frameType == VideoFrameType::kVideoFrameKey;
+    auto frameTemporalIndex = temporalIndex(info);
+
+    vp9Info.first_frame_in_picture = true;
+    vp9Info.inter_pic_predicted = !isKeyFrame;
+    vp9Info.flexible_mode = true;
+    vp9Info.ss_data_available = isKeyFrame;
+    vp9Info.non_ref_for_inter_layer_pred = true;
+    vp9Info.temporal_idx = frameTemporalIndex;
+    vp9Info.temporal_up_switch = false;
+    vp9Info.inter_layer_predicted = false;
+    vp9Info.gof_idx = kNoGofIdx;
+    vp9Info.num_spatial_layers = 1;
+    vp9Info.first_active_layer = 0;
+    vp9Info.spatial_layer_resolution_present = isKeyFrame;
+    if (isKeyFrame) {
+        vp9Info.width[0] = static_cast<uint16_t>(info.width);
+        vp9Info.height[0] = static_cast<uint16_t>(info.height);
+    }
+
+    vp9Info.num_ref_pics = isKeyFrame ? 0 : 1;
+    if (isKeyFrame)
+        return;
+
+    uint8_t referenceDistance = 1;
+    if (frameTemporalIndex != kNoTemporalIdx) {
+        int numberOfTemporalLayers = std::min(info.numberOfTemporalLayers, 3);
+        // Distance to the previous frame of a lower layer, or of the same layer for the base layer.
+        referenceDistance = 1 << (numberOfTemporalLayers - 1 - std::min<int>(frameTemporalIndex, numberOfTemporalLayers - 1));
+    }
+    vp9Info.p_diff[0] = referenceDistance;
+}
+
 void encoderVideoTaskComplete(void* callback, webrtc::VideoCodecType codecType, const uint8_t* buffer, size_t length, const WebKitEncodedFrameInfo& info)
 {
     webrtc::EncodedImage encodedImage;
@@ -392,8 +494,21 @@ void encoderVideoTaskComplete(void* callback, webrtc::VideoCodecType codecType, 
 
     CodecSpecificInfo codecSpecificInfo;
     codecSpecificInfo.codecType = codecType;
-    if (codecType == kVideoCodecH264 || codecType == kVideoCodecH265)
+    switch (codecType) {
+    case kVideoCodecH264:
+    case kVideoCodecH265:
         codecSpecificInfo.codecSpecific.H264.packetization_mode = H264PacketizationMode::NonInterleaved;
+        break;
+    case kVideoCodecVP8:
+        fillVP8CodecSpecificInfo(codecSpecificInfo.codecSpecific.VP8, info);
+        break;
+    case kVideoCodecVP9:
+        fillVP9CodecSpecificInfo(codecSpecificInfo.codecSpecific.VP9, info);
+        break;
+    case kVideoCodecAV1:
+    case kVideoCodecGeneric:
+        break;
+    }
 
     static_cast<EncodedImageCallback*>(callback)->OnEncodedImage(encodedImage, &codecSpecificInfo);
 }

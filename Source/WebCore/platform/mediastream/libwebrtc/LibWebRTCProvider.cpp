@@ -325,6 +325,15 @@ void LibWebRTCProvider::setUseWebCoreVideoDecoder(bool useWebCoreVideoDecoder)
     clearFactory();
 }
 
+void LibWebRTCProvider::setUseWebCoreVideoEncoder(bool useWebCoreVideoEncoder)
+{
+    if (m_useWebCoreVideoEncoder == useWebCoreVideoEncoder)
+        return;
+
+    m_useWebCoreVideoEncoder = useWebCoreVideoEncoder;
+    clearFactory();
+}
+
 class LibWebRTCProviderFieldTrials final : public webrtc::FieldTrialsView {
     WTF_MAKE_TZONE_ALLOCATED(LibWebRTCProviderFieldTrials);
 public:

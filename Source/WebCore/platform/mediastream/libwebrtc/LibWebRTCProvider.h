@@ -92,6 +92,7 @@ public:
 
     void setUseL4S(bool);
     void setUseWebCoreVideoDecoder(bool);
+    void setUseWebCoreVideoEncoder(bool);
 
     // FIXME: Make these methods not static.
     static void callOnWebRTCNetworkThread(Function<void()>&&);
@@ -142,6 +143,7 @@ protected:
     virtual void startedNetworkThread();
 
     bool useWebCoreVideoDecoder() const { return m_useWebCoreVideoDecoder; }
+    bool useWebCoreVideoEncoder() const { return m_useWebCoreVideoEncoder; }
 
     PeerConnectionFactoryAndThreads& getStaticFactoryAndThreads(bool useNetworkThreadWithSocketServer);
 
@@ -165,6 +167,7 @@ private:
 
     bool m_useL4S { false };
     bool m_useWebCoreVideoDecoder { false };
+    bool m_useWebCoreVideoEncoder { false };
     std::optional<bool> m_supportsVP9VTBForTesting { false };
     bool m_disableNonLocalhostConnections { false };
     bool m_enableEnumeratingAllNetworkInterfaces { false };

@@ -60,6 +60,7 @@ public:
         std::optional<unsigned> temporalIndex;
         VideoFrameRotation rotation { VideoFrameRotation::None };
         bool isMirrored { false };
+        std::optional<int> qp;
     };
     struct RawFrame {
         Ref<VideoFrame> frame;

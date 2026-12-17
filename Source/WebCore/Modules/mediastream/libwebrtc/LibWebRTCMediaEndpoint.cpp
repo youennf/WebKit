@@ -93,6 +93,7 @@ RefPtr<LibWebRTCMediaEndpoint> LibWebRTCMediaEndpoint::create(RTCPeerConnection&
 
     client.setUseL4S(document.settings().webRTCL4SEnabled());
     client.setUseWebCoreVideoDecoder(document.settings().webRTCWebCoreVideoDecoderEnabled());
+    client.setUseWebCoreVideoEncoder(document.settings().webRTCWebCoreVideoEncoderEnabled());
 
     Ref endpoint = adoptRef(*new LibWebRTCMediaEndpoint(peerConnection, client, document, shouldEnableServiceClass));
     RefPtr backend = toRefPtr(client.createPeerConnection(document.identifier(), endpoint, endpoint->m_rtcSocketFactory.get(), WTF::move(configuration)));

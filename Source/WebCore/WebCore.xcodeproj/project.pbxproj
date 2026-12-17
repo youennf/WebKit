@@ -11511,6 +11511,10 @@
 		23EB10153B86FC4DE73BCED4 /* LibWebRTCVideoDecoderAdapter.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = LibWebRTCVideoDecoderAdapter.h; path = libwebrtc/LibWebRTCVideoDecoderAdapter.h; sourceTree = "<group>"; };
 		B694ED74A1676A725FF79D8E /* LibWebRTCVideoDecoderFactoryCocoa.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = LibWebRTCVideoDecoderFactoryCocoa.cpp; path = libwebrtc/LibWebRTCVideoDecoderFactoryCocoa.cpp; sourceTree = "<group>"; };
 		FEE3BEB137B884A4CD819562 /* LibWebRTCVideoDecoderFactoryCocoa.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = LibWebRTCVideoDecoderFactoryCocoa.h; path = libwebrtc/LibWebRTCVideoDecoderFactoryCocoa.h; sourceTree = "<group>"; };
+		41D3C9F23062A11200AB1C01 /* LibWebRTCVideoEncoderAdapter.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = LibWebRTCVideoEncoderAdapter.cpp; path = libwebrtc/LibWebRTCVideoEncoderAdapter.cpp; sourceTree = "<group>"; };
+		41D3C9F33062A11200AB1C01 /* LibWebRTCVideoEncoderAdapter.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = LibWebRTCVideoEncoderAdapter.h; path = libwebrtc/LibWebRTCVideoEncoderAdapter.h; sourceTree = "<group>"; };
+		41D3C9F43062A11200AB1C01 /* LibWebRTCVideoEncoderFactoryCocoa.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; name = LibWebRTCVideoEncoderFactoryCocoa.cpp; path = libwebrtc/LibWebRTCVideoEncoderFactoryCocoa.cpp; sourceTree = "<group>"; };
+		41D3C9F53062A11200AB1C01 /* LibWebRTCVideoEncoderFactoryCocoa.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = LibWebRTCVideoEncoderFactoryCocoa.h; path = libwebrtc/LibWebRTCVideoEncoderFactoryCocoa.h; sourceTree = "<group>"; };
 		41B2A6251EF1BF60002B9D7A /* WebAudioSourceProvider.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = WebAudioSourceProvider.h; sourceTree = "<group>"; };
 		41B5AABA291A7E73000C6777 /* MultiCacheQueryOptions.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = MultiCacheQueryOptions.h; sourceTree = "<group>"; };
 		41B5AABB291A7E73000C6777 /* MultiCacheQueryOptions.idl */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; path = MultiCacheQueryOptions.idl; sourceTree = "<group>"; };
@@ -27626,6 +27630,10 @@
 				23EB10153B86FC4DE73BCED4 /* LibWebRTCVideoDecoderAdapter.h */,
 				B694ED74A1676A725FF79D8E /* LibWebRTCVideoDecoderFactoryCocoa.cpp */,
 				FEE3BEB137B884A4CD819562 /* LibWebRTCVideoDecoderFactoryCocoa.h */,
+				41D3C9F23062A11200AB1C01 /* LibWebRTCVideoEncoderAdapter.cpp */,
+				41D3C9F33062A11200AB1C01 /* LibWebRTCVideoEncoderAdapter.h */,
+				41D3C9F43062A11200AB1C01 /* LibWebRTCVideoEncoderFactoryCocoa.cpp */,
+				41D3C9F53062A11200AB1C01 /* LibWebRTCVideoEncoderFactoryCocoa.h */,
 				410AED862FDC32840090C073 /* LibWebRTCVideoFrameUtilities.cpp */,
 				9A7EB29E2EC20AE400A10F7E /* LibWebRTCVideoFrameUtilities.h */,
 				41EB797B27C3E45D001C3E3E /* VideoFrameLibWebRTC.cpp */,

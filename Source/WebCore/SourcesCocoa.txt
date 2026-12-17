@@ -711,6 +711,8 @@ platform/mediastream/ios/CoreAudioCaptureSourceIOS.mm @nonARC
 platform/mediastream/libwebrtc/LibWebRTCProviderCocoa.cpp
 platform/mediastream/libwebrtc/LibWebRTCVideoDecoderAdapter.cpp
 platform/mediastream/libwebrtc/LibWebRTCVideoDecoderFactoryCocoa.cpp
+platform/mediastream/libwebrtc/LibWebRTCVideoEncoderAdapter.cpp
+platform/mediastream/libwebrtc/LibWebRTCVideoEncoderFactoryCocoa.cpp
 platform/mock/MediaPlaybackTargetMock.cpp
 platform/mock/MediaPlaybackTargetPickerMock.cpp
 platform/mock/MockAudioDestinationCocoa.cpp

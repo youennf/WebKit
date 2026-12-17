@@ -54,6 +54,20 @@ using VideoEncoderSetRatesCallback = void(*)(WebKitVideoEncoder, const VideoEnco
 
 void setVideoEncoderCallbacks(VideoEncoderCreateCallback, VideoEncoderReleaseCallback, VideoEncoderInitializeCallback, VideoEncoderEncodeCallback, VideoEncoderRegisterEncodeCompleteCallback, VideoEncoderSetRatesCallback);
 
+struct WebKitVideoEncoderCallbacks {
+    VideoEncoderCreateCallback createCallback { nullptr };
+    VideoEncoderReleaseCallback releaseCallback { nullptr };
+    VideoEncoderInitializeCallback initializeCallback { nullptr };
+    VideoEncoderEncodeCallback encodeCallback { nullptr };
+    VideoEncoderRegisterEncodeCompleteCallback registerEncodeCompleteCallback { nullptr };
+    VideoEncoderSetRatesCallback setRatesCallback { nullptr };
+};
+
+// Same as createWebKitEncoderFactory, except that encoders of all codecs are created with the given callbacks instead of the ones given to setVideoEncoderCallbacks.
+// If the create callback returns null, the built-in encoder is used.
+// Advertised scalability modes are the ones of WebKit encoders: L1T1, L1T2 and L1T3 for VP8, VP9 and AV1, L1T1 for H.264 and H.265.
+std::unique_ptr<webrtc::VideoEncoderFactory> createWebKitEncoderFactory(WebKitH265, WebKitVP9, WebKitAv1, const WebKitVideoEncoderCallbacks&);
+
 using WebKitEncodedFrameTiming = EncodedImage::Timing;
 
 enum class WebKitEncodedVideoRotation : uint8_t {
@@ -77,6 +91,7 @@ struct WebKitEncodedFrameInfo {
     int qp { -1 };
     int temporalIndex { -1 };
     WebKitEncodedFrameTiming timing;
+    int numberOfTemporalLayers { 1 };
 };
 
 enum class LocalEncoderScalabilityMode : uint8_t { L1T1, L1T2 };
