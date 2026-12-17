@@ -2593,6 +2593,7 @@ platform/SleepDisabler.cpp
 platform/SleepDisablerClient.cpp
 platform/StaticPasteboard.cpp
 platform/StyleAppearance.cpp
+platform/SwitchingVideoEncoder.cpp
 platform/SystemSoundManager.cpp
 platform/TrackInfo.cpp
 platform/Theme.cpp

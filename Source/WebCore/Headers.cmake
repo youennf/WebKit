@@ -2275,6 +2275,7 @@ set(WebCore_PRIVATE_FRAMEWORK_HEADERS
     platform/StyleAppearance.h
     platform/SuddenTermination.h
     platform/Supplementable.h
+    platform/SwitchingVideoEncoder.h
     platform/SyntheticClickResult.h
     platform/SystemSoundDelegate.h
     platform/SystemSoundManager.h

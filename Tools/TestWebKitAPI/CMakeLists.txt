@@ -373,6 +373,7 @@ if (ENABLE_WEBCORE)
         Tests/WebCore/StaticRangeValidity.cpp
         Tests/WebCore/StringWithDirection.cpp
         Tests/WebCore/StyleGradient.cpp
+        Tests/WebCore/SwitchingVideoEncoderTests.cpp
         Tests/WebCore/TestPlatformStrategies.cpp
         Tests/WebCore/TextCodec.cpp
         Tests/WebCore/TextIterator.cpp

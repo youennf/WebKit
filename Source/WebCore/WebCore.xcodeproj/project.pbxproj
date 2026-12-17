@@ -1570,6 +1570,7 @@
 		41EB797E27C3E45E001C3E3E /* VideoFrameLibWebRTC.h in Headers */ = {isa = PBXBuildFile; fileRef = 41EB797C27C3E45D001C3E3E /* VideoFrameLibWebRTC.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		41EDD0EE2DB12B970038E76F /* RTCRtpScriptTransformer.h in Headers */ = {isa = PBXBuildFile; fileRef = 414189F52562E32D00363417 /* RTCRtpScriptTransformer.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		41F1D21F0EF35C2A00DA8753 /* ScriptCachedFrameData.h in Headers */ = {isa = PBXBuildFile; fileRef = 41F1D21D0EF35C2A00DA8753 /* ScriptCachedFrameData.h */; settings = {ATTRIBUTES = (Private, ); }; };
+		41D3C9F83062A11200AB1C01 /* SwitchingVideoEncoder.h in Headers */ = {isa = PBXBuildFile; fileRef = 41D3C9F63062A11200AB1C01 /* SwitchingVideoEncoder.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		41F898B428EAEAA30070549C /* VideoEncoder.h in Headers */ = {isa = PBXBuildFile; fileRef = 41F898B228EAEAA20070549C /* VideoEncoder.h */; settings = {ATTRIBUTES = (Private, ); }; };
 		41F898F628ED702A0070549C /* AvcEncoderConfig.h in Headers */ = {isa = PBXBuildFile; fileRef = 41F898F428ED6F970070549C /* AvcEncoderConfig.h */; };
 		41FABD2D1F4DFE4A006A6C97 /* DOMCacheEngine.h in Headers */ = {isa = PBXBuildFile; fileRef = 41FABD2B1F4DFE42006A6C97 /* DOMCacheEngine.h */; settings = {ATTRIBUTES = (Private, ); }; };
@@ -11664,6 +11665,8 @@
 		41F54F871C50C4F600338488 /* FetchRequest.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = FetchRequest.cpp; sourceTree = "<group>"; };
 		41F54F881C50C4F600338488 /* FetchRequest.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = FetchRequest.h; sourceTree = "<group>"; };
 		41F54F891C50C4F600338488 /* FetchRequest.idl */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; path = FetchRequest.idl; sourceTree = "<group>"; };
+		41D3C9F63062A11200AB1C01 /* SwitchingVideoEncoder.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = SwitchingVideoEncoder.h; sourceTree = "<group>"; };
+		41D3C9F73062A11200AB1C01 /* SwitchingVideoEncoder.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = SwitchingVideoEncoder.cpp; sourceTree = "<group>"; };
 		41F898B228EAEAA20070549C /* VideoEncoder.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = VideoEncoder.h; sourceTree = "<group>"; };
 		41F898B328EAEAA20070549C /* VideoEncoder.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = VideoEncoder.cpp; sourceTree = "<group>"; };
 		41F898F428ED6F970070549C /* AvcEncoderConfig.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = AvcEncoderConfig.h; sourceTree = "<group>"; };
@@ -40442,6 +40445,8 @@
 				722728112947A18A0048DD2E /* StyleAppearance.h */,
 				93B2D8150F9920D2006AE6B2 /* SuddenTermination.h */,
 				97627B9714FB5424002CDCA1 /* Supplementable.h */,
+				41D3C9F73062A11200AB1C01 /* SwitchingVideoEncoder.cpp */,
+				41D3C9F63062A11200AB1C01 /* SwitchingVideoEncoder.h */,
 				F411452C2CD43ADC004CDBD1 /* SyntheticClickResult.h */,
 				E3C04131254CA6660021D0E6 /* SystemSoundDelegate.h */,
 				E3C04132254CA7110021D0E6 /* SystemSoundManager.cpp */,
@@ -50464,6 +50469,7 @@
 				55FA7FFB2110ECD7005AEFE7 /* SVGZoomAndPanType.h in Headers */,
 				46ECB6381FD0A3C80088E5AD /* SWClientConnection.h in Headers */,
 				46658DC91FA24B8700F7DD54 /* SWContextManager.h in Headers */,
+				41D3C9F83062A11200AB1C01 /* SwitchingVideoEncoder.h in Headers */,
 				D20E878D2AF44B5E004579F3 /* SwitchMacUtilities.h in Headers */,
 				72C37C1D2967747E007E8F53 /* SwitchPart.h in Headers */,
 				A5AFB350115151A700B045CC /* SwitchTrigger.h in Headers */,
