@@ -65,12 +65,12 @@ public:
 
     struct CreationInfo {
         VideoCodecType codecType;
-        bool useAnnexB;
         VideoEncoderScalabilityMode scalabilityMode;
         bool isLowLatencyEnabled;
         IntSize size;
         Ref<WorkQueue> queue;
     };
+    // Encoded frames are length prefixed for H.264 and H.265.
     WEBCORE_EXPORT static RefPtr<GPUVideoEncoder> create(CreationInfo&&, const Vector<std::pair<String, String>>& parameters, GPUVideoEncoderCallback&&, GPUVideoEncoderDescriptionCallback&&, GPUVideoEncoderErrorCallback&&);
 
     virtual void initialize(uint16_t width, uint16_t height, unsigned startBitrate, unsigned maxBitrate, unsigned minBitrate, uint32_t maxFramerate) = 0;

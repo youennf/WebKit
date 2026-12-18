@@ -139,28 +139,27 @@ void GPUVideoEncoderVTB::notifyEncodedFrame(std::span<const uint8_t> data, const
     m_callback(data, info);
 }
 
-void GPUVideoEncoderVTB::notifyDescription(std::span<const uint8_t> data, const PlatformVideoColorSpace& colorSpace)
+void GPUVideoEncoderVTB::notifyDescriptionIfNeeded(CMSampleBufferRef sampleBuffer, CFStringRef atomName, const PlatformVideoColorSpace& colorSpace)
 {
-    ASSERT(needsToSendDescription());
-    setNeedsToSendDescription(false);
-    m_descriptionCallback(data, colorSpace);
-}
-
-void GPUVideoEncoderVTB::notifyDescriptionIfNeeded(CMSampleBufferRef sampleBuffer, CFStringRef boxName, const PlatformVideoColorSpace& colorSpace)
-{
-    if (!needsToSendDescription())
-        return;
-
-    if (useAnnexB()) {
-        notifyDescription({ }, colorSpace);
-        return;
-    }
-
     RetainPtr formatDescription = PAL::CMSampleBufferGetFormatDescription(sampleBuffer);
+
+    Locker locker { m_descriptionLock };
+
+    // Clients may derive data from the description, like the parameter sets to add to Annex B key frames, so we notify each format description change.
+    bool hasFormatDescriptionChanged = !m_lastFormatDescription || !formatDescription || !CFEqual(m_lastFormatDescription.get(), formatDescription.get());
+    if (!m_needsToSendDescription.exchange(false) && !hasFormatDescriptionChanged)
+        return;
+    m_lastFormatDescription = formatDescription;
+
     if (RetainPtr sampleExtensionsDict = dynamic_cf_cast<CFDictionaryRef>(PAL::CMFormatDescriptionGetExtension(formatDescription, PAL::kCMFormatDescriptionExtension_SampleDescriptionExtensionAtoms))) {
-        if (RetainPtr sampleExtensions = dynamic_cf_cast<CFDataRef>(CFDictionaryGetValue(sampleExtensionsDict, boxName)))
-            notifyDescription(unsafeMakeSpan(CFDataGetBytePtr(sampleExtensions), static_cast<size_t>(CFDataGetLength(sampleExtensions))), colorSpace);
+        if (RetainPtr sampleExtensions = dynamic_cf_cast<CFDataRef>(CFDictionaryGetValue(sampleExtensionsDict, atomName))) {
+            m_descriptionCallback(unsafeMakeSpan(CFDataGetBytePtr(sampleExtensions), static_cast<size_t>(CFDataGetLength(sampleExtensions))), colorSpace);
+            return;
+        }
     }
+
+    RELEASE_LOG_ERROR(Media, "GPUVideoEncoderVTB::notifyDescriptionIfNeeded failed to find the description atom");
+    m_needsToSendDescription = true;
 }
 
 void GPUVideoEncoderVTB::notifyError()
@@ -231,7 +230,7 @@ bool GPUVideoEncoderVTB::resetCompressionSession()
     if (!m_encoder)
         return false;
 
-    setNeedsToSendDescription(true);
+    m_needsToSendDescription = true;
 
     configureCompressionSession();
     return true;

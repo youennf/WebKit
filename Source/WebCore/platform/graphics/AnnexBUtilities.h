@@ -42,4 +42,12 @@ WEBCORE_EXPORT Vector<NaluIndex> findNaluIndices(std::span<const uint8_t>);
 WEBCORE_EXPORT Vector<uint8_t> parseRbsp(std::span<const uint8_t>);
 WEBCORE_EXPORT Vector<uint8_t> annexBToLengthPrefixed(std::span<const uint8_t>, std::span<const NaluIndex>);
 
+// Returns the parameter sets of an AVCDecoderConfigurationRecord ('avcC') or HEVCDecoderConfigurationRecord ('hvcC'),
+// each prefixed by an Annex B start code. Only records using 4 byte NALU lengths are supported.
+WEBCORE_EXPORT std::optional<Vector<uint8_t>> annexBParameterSetsFromAVCDecoderConfigurationRecord(std::span<const uint8_t>);
+WEBCORE_EXPORT std::optional<Vector<uint8_t>> annexBParameterSetsFromHEVCDecoderConfigurationRecord(std::span<const uint8_t>);
+
+// Converts 4 byte length prefixed NALUs to Annex B, prepending the already Annex B formatted prefix.
+WEBCORE_EXPORT std::optional<Vector<uint8_t>> lengthPrefixedToAnnexB(std::span<const uint8_t>, std::span<const uint8_t> annexBPrefix = { });
+
 }

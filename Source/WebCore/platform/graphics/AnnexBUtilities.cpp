@@ -26,6 +26,7 @@
 #include "config.h"
 #include "AnnexBUtilities.h"
 
+#include <array>
 #include <wtf/FlipBytes.h>
 #include <wtf/StdLibExtras.h>
 
@@ -99,6 +100,141 @@ Vector<uint8_t> annexBToLengthPrefixed(std::span<const uint8_t> data, std::span<
         uint32_t length = flipBytes(static_cast<uint32_t>(index.payloadSize));
         result.append(asByteSpan(length));
         result.append(data.subspan(index.payloadStartOffset, index.payloadSize));
+    }
+
+    return result;
+}
+
+static constexpr std::array<uint8_t, 4> annexBStartCode { 0, 0, 0, 1 };
+static constexpr uint8_t supportedLengthSizeMinusOne = 3;
+
+namespace {
+
+class ConfigurationRecordReader {
+public:
+    explicit ConfigurationRecordReader(std::span<const uint8_t> data)
+        : m_data(data)
+    {
+    }
+
+    std::optional<uint8_t> readByte()
+    {
+        if (m_data.empty())
+            return { };
+        return consume(m_data);
+    }
+
+    std::optional<uint16_t> readUInt16()
+    {
+        if (m_data.size() < 2)
+            return { };
+        uint16_t value = m_data[0] << 8 | m_data[1];
+        skip(m_data, 2);
+        return value;
+    }
+
+    bool skipBytes(size_t size)
+    {
+        if (m_data.size() < size)
+            return false;
+        skip(m_data, size);
+        return true;
+    }
+
+    // Reads a 16 bit size followed by a NALU, and appends it with an Annex B start code.
+    bool appendNalu(Vector<uint8_t>& result)
+    {
+        auto size = readUInt16();
+        if (!size || m_data.size() < *size)
+            return false;
+        result.append(std::span { annexBStartCode });
+        result.append(consumeSpan(m_data, *size));
+        return true;
+    }
+
+private:
+    std::span<const uint8_t> m_data;
+};
+
+}
+
+std::optional<Vector<uint8_t>> annexBParameterSetsFromAVCDecoderConfigurationRecord(std::span<const uint8_t> record)
+{
+    // ISO/IEC 14496-15, 5.3.3.1.2.
+    ConfigurationRecordReader reader { record };
+    if (!reader.skipBytes(4))
+        return { };
+
+    auto lengthSizeMinusOne = reader.readByte();
+    if (!lengthSizeMinusOne || (*lengthSizeMinusOne & 0x3) != supportedLengthSizeMinusOne)
+        return { };
+
+    Vector<uint8_t> result;
+    auto numOfSequenceParameterSets = reader.readByte();
+    if (!numOfSequenceParameterSets)
+        return { };
+    for (uint8_t i = 0; i < (*numOfSequenceParameterSets & 0x1F); ++i) {
+        if (!reader.appendNalu(result))
+            return { };
+    }
+
+    auto numOfPictureParameterSets = reader.readByte();
+    if (!numOfPictureParameterSets)
+        return { };
+    for (uint8_t i = 0; i < *numOfPictureParameterSets; ++i) {
+        if (!reader.appendNalu(result))
+            return { };
+    }
+
+    return result;
+}
+
+std::optional<Vector<uint8_t>> annexBParameterSetsFromHEVCDecoderConfigurationRecord(std::span<const uint8_t> record)
+{
+    // ISO/IEC 14496-15, 8.3.3.1.2.
+    ConfigurationRecordReader reader { record };
+    if (!reader.skipBytes(21))
+        return { };
+
+    auto lengthSizeMinusOne = reader.readByte();
+    if (!lengthSizeMinusOne || (*lengthSizeMinusOne & 0x3) != supportedLengthSizeMinusOne)
+        return { };
+
+    auto numOfArrays = reader.readByte();
+    if (!numOfArrays)
+        return { };
+
+    Vector<uint8_t> result;
+    for (uint8_t i = 0; i < *numOfArrays; ++i) {
+        // array_completeness, reserved and NAL_unit_type.
+        if (!reader.skipBytes(1))
+            return { };
+        auto numNalus = reader.readUInt16();
+        if (!numNalus)
+            return { };
+        for (uint16_t j = 0; j < *numNalus; ++j) {
+            if (!reader.appendNalu(result))
+                return { };
+        }
+    }
+
+    return result;
+}
+
+std::optional<Vector<uint8_t>> lengthPrefixedToAnnexB(std::span<const uint8_t> data, std::span<const uint8_t> annexBPrefix)
+{
+    Vector<uint8_t> result(ReserveCapacityTag { }, annexBPrefix.size() + data.size());
+    result.append(annexBPrefix);
+
+    while (!data.empty()) {
+        if (data.size() < sizeof(uint32_t))
+            return { };
+        uint32_t naluSize = data[0] << 24 | data[1] << 16 | data[2] << 8 | data[3];
+        skip(data, sizeof(uint32_t));
+        if (naluSize > data.size())
+            return { };
+        result.append(std::span { annexBStartCode });
+        result.append(consumeSpan(data, naluSize));
     }
 
     return result;
