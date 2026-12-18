@@ -58,7 +58,6 @@ private:
 
     static RetainPtr<CFDictionaryRef> encoderSpecification(bool isLowLatencyEnabled);
     static bool isProfileLevelSupported(const CreationInfo&);
-    static std::optional<Vector<uint8_t>> toVector(CMSampleBufferRef);
 
     bool resetCompressionSession();
     void configureCompressionSession();

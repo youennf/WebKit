@@ -103,6 +103,7 @@ struct GPUVideoEncoderCreationInfo {
     NODELETE WEBCORE_EXPORT bool isValid() const;
 };
 
+// The encoded data is only valid during the callback.
 using GPUVideoEncoderCallback = Function<void(std::span<const uint8_t>, const GPUVideoEncoderFrameInfo&)>;
 using GPUVideoEncoderDescriptionCallback = Function<void(std::span<const uint8_t>, const PlatformVideoColorSpace&)>;
 using GPUVideoEncoderErrorCallback = Function<void(bool isFrameDropped)>; // isFrameDropped is false in case of encoder error, and true if encoder decided to drop frame (say to ensure bitrate is respected).

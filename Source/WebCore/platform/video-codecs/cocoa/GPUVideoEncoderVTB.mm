@@ -271,12 +271,21 @@ GPUVideoEncoderVTB::~GPUVideoEncoderVTB() = default;
 
 bool GPUVideoEncoderVTB::notifyEncodedSampleBuffer(CMSampleBufferRef sampleBuffer, const GPUVideoEncoderFrameInfo& info, const PlatformVideoColorSpace& colorSpace)
 {
-    auto buffer = toVector(sampleBuffer);
-    if (!buffer)
+    RetainPtr blockBuffer = PAL::CMSampleBufferGetDataBuffer(sampleBuffer);
+    if (!blockBuffer)
+        return false;
+
+    // VideoToolbox encoded data is usually contiguous, in which case we give the data to the callback without copying it.
+    RetainPtr contiguousBlockBuffer = ensureContiguousBlockBuffer(blockBuffer.get());
+    if (!contiguousBlockBuffer)
+        return false;
+
+    auto data = PAL::CMBlockBufferGetDataSpan(contiguousBlockBuffer.get());
+    if (data.size() != PAL::CMBlockBufferGetDataLength(contiguousBlockBuffer.get()))
         return false;
 
     notifyDescriptionIfNeeded(sampleBuffer, colorSpace);
-    m_callback(buffer->span(), info);
+    m_callback(data, info);
     return true;
 }
 
@@ -516,25 +525,6 @@ void GPUVideoEncoderVTB::flush()
 
     if (RefPtr encoder = m_encoder)
         encoder->completeFrames(PAL::kCMTimeInvalid);
-}
-
-std::optional<Vector<uint8_t>> GPUVideoEncoderVTB::toVector(CMSampleBufferRef sampleBuffer)
-{
-    RetainPtr blockBuffer = PAL::CMSampleBufferGetDataBuffer(sampleBuffer);
-    if (!blockBuffer)
-        return { };
-
-    size_t size = PAL::CMBlockBufferGetDataLength(blockBuffer);
-    Vector<uint8_t> buffer(ReserveCapacityTag { }, size);
-    for (size_t currentStart = 0; currentStart < size;) {
-        char* data = nullptr;
-        size_t length = 0;
-        if (PAL::CMBlockBufferGetDataPointer(blockBuffer, currentStart, &length, nullptr, &data) != noErr)
-            return { };
-        buffer.append(unsafeMakeSpan(reinterpret_cast<const uint8_t*>(data), length));
-        currentStart += length;
-    }
-    return buffer;
 }
 
 }
