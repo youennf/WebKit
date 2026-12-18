@@ -41,24 +41,24 @@ WTF_IGNORE_WARNINGS_IN_THIRD_PARTY_CODE_END
 
 namespace WebCore {
 
-RefPtr<GPUVideoEncoder> GPUVideoEncoder::create(CreationInfo&& creationInfo, const Vector<std::pair<String, String>>& parameters, GPUVideoEncoderCallback&& callback, GPUVideoEncoderDescriptionCallback&& descriptionCallback, GPUVideoEncoderErrorCallback&& errorCallback)
+RefPtr<GPUVideoEncoder> GPUVideoEncoder::create(CreationInfo&& creationInfo, Ref<WorkQueue>&& workQueue, GPUVideoEncoderCallback&& callback, GPUVideoEncoderDescriptionCallback&& descriptionCallback, GPUVideoEncoderErrorCallback&& errorCallback)
 {
 #if USE(AVFOUNDATION)
     if (creationInfo.codecType == VideoCodecType::H265) {
         // We only support L1T1 for H265.
         creationInfo.scalabilityMode = VideoEncoderScalabilityMode::L1T1;
-        return GPUVideoEncoderVTBH265::create(WTF::move(creationInfo), parameters, WTF::move(callback), WTF::move(descriptionCallback), WTF::move(errorCallback));
+        return GPUVideoEncoderVTBH265::create(WTF::move(creationInfo), WTF::move(workQueue), WTF::move(callback), WTF::move(descriptionCallback), WTF::move(errorCallback));
     }
 
     if (creationInfo.codecType == VideoCodecType::H264) {
         if (creationInfo.scalabilityMode == VideoEncoderScalabilityMode::L1T3)
             return nullptr;
-        return GPUVideoEncoderVTBH264::create(WTF::move(creationInfo), parameters, WTF::move(callback), WTF::move(descriptionCallback), WTF::move(errorCallback));
+        return GPUVideoEncoderVTBH264::create(WTF::move(creationInfo), WTF::move(workQueue), WTF::move(callback), WTF::move(descriptionCallback), WTF::move(errorCallback));
     }
     return nullptr;
 #else
     UNUSED_PARAM(creationInfo);
-    UNUSED_PARAM(parameters);
+    UNUSED_PARAM(workQueue);
     UNUSED_PARAM(callback);
     UNUSED_PARAM(descriptionCallback);
     UNUSED_PARAM(errorCallback);

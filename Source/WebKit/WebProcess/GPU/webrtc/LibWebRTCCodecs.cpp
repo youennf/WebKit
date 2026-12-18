@@ -948,13 +948,13 @@ LibWebRTCCodecs::Encoder* LibWebRTCCodecs::createEncoder(WebCore::VideoCodecType
     ASSERT(!isMainRunLoop());
     ASSERT(!workQueue().isCurrent());
 
-    return createEncoderInternal(type, { }, parameters, true, true, VideoEncoderScalabilityMode::L1T1, { }, [](auto*) { });
+    return createEncoderInternal(type, parameters, true, true, VideoEncoderScalabilityMode::L1T1, { }, [](auto*) { });
 }
 
 #if ENABLE(WEB_CODECS)
-void LibWebRTCCodecs::createEncoderAndWaitUntilInitialized(WebCore::VideoCodecType type, const String& codec, const std::map<std::string, std::string>& parameters, const VideoEncoder::Config& config, Function<void(Encoder*)>&& callback)
+void LibWebRTCCodecs::createEncoderAndWaitUntilInitialized(WebCore::VideoCodecType type, const std::map<std::string, std::string>& parameters, const VideoEncoder::Config& config, Function<void(Encoder*)>&& callback)
 {
-    createEncoderInternal(type, codec, parameters, config.isRealtime, config.useAnnexB, config.scalabilityMode, { static_cast<int>(config.width), static_cast<int>(config.height) }, [config, callback = WTF::move(callback)](auto* encoder) {
+    createEncoderInternal(type, parameters, config.isRealtime, config.useAnnexB, config.scalabilityMode, { static_cast<int>(config.width), static_cast<int>(config.height) }, [config, callback = WTF::move(callback)](auto* encoder) {
         if (encoder) {
             // Encoders use kbps bit rates.
             Ref libWebRTCCodecs = WebProcess::singleton().libWebRTCCodecs();
@@ -976,21 +976,34 @@ LibWebRTCCodecs::Encoder::PendingFrame::PendingFrame(PendingFrame&&) = default;
 LibWebRTCCodecs::Encoder::PendingFrame& LibWebRTCCodecs::Encoder::PendingFrame::operator=(PendingFrame&&) = default;
 LibWebRTCCodecs::Encoder::PendingFrame::~PendingFrame() = default;
 
-static void createRemoteEncoder(LibWebRTCCodecs::Encoder& encoder, IPC::Connection& connection, const Vector<std::pair<String, String>>& parameters, Function<void(bool)>&& callback)
+static void createRemoteEncoder(LibWebRTCCodecs::Encoder& encoder, IPC::Connection& connection, Function<void(bool)>&& callback)
 {
-    connection.sendWithAsyncReplyOnDispatcher(Messages::LibWebRTCCodecsProxy::CreateEncoder { encoder.identifier, encoder.type, encoder.codec, parameters, encoder.isRealtime, encoder.scalabilityMode, encoder.size }, protect(WebProcess::singleton().libWebRTCCodecs().workQueue()), WTF::move(callback), 0);
+    connection.sendWithAsyncReplyOnDispatcher(Messages::LibWebRTCCodecsProxy::CreateEncoder { encoder.identifier, encoder.creationInfo }, protect(WebProcess::singleton().libWebRTCCodecs().workQueue()), WTF::move(callback), 0);
 }
 
-LibWebRTCCodecs::Encoder* LibWebRTCCodecs::createEncoderInternal(WebCore::VideoCodecType type, const String& codec, const std::map<std::string, std::string>& formatParameters, bool isRealtime, bool useAnnexB, VideoEncoderScalabilityMode scalabilityMode, WebCore::IntSize size, Function<void(Encoder*)>&& callback)
+LibWebRTCCodecs::Encoder* LibWebRTCCodecs::createEncoderInternal(WebCore::VideoCodecType type, const std::map<std::string, std::string>& formatParameters, bool isRealtime, bool useAnnexB, VideoEncoderScalabilityMode scalabilityMode, WebCore::IntSize size, Function<void(Encoder*)>&& callback)
 {
-    auto encoder = makeUnique<Encoder>(VideoEncoderIdentifier::generate(), type, codec, useAnnexB, isRealtime, scalabilityMode, size);
+    WebCore::GPUVideoEncoderCreationInfo creationInfo {
+        .codecType = type,
+        .scalabilityMode = scalabilityMode,
+        .isLowLatencyEnabled = isRealtime,
+        .size = size
+    };
+    creationInfo.applyFormatParameters(WTF::map(formatParameters, [](auto& entry) {
+        return std::pair { String::fromUTF8(entry.first), String::fromUTF8(entry.second) };
+    }));
+    // The GPU process would consider an invalid configuration as a compromised WebProcess.
+    if (!creationInfo.isValid()) {
+        protect(workQueue())->dispatch([callback = WTF::move(callback)] mutable {
+            callback(nullptr);
+        });
+        return nullptr;
+    }
+
+    auto encoder = makeUnique<Encoder>(VideoEncoderIdentifier::generate(), WTF::move(creationInfo), useAnnexB);
     auto* result = encoder.get();
 
-    auto parameters = WTF::map(formatParameters, [](auto& entry) {
-        return std::pair { String::fromUTF8(entry.first), String::fromUTF8(entry.second) };
-    });
-
-    ensureGPUProcessConnectionAndDispatchToThread([this, protectedThis = Ref { *this }, encoder = WTF::move(encoder), parameters = WTF::move(parameters), callback = WTF::move(callback)]() mutable {
+    ensureGPUProcessConnectionAndDispatchToThread([this, protectedThis = Ref { *this }, encoder = WTF::move(encoder), callback = WTF::move(callback)]() mutable {
         assertIsCurrent(workQueue());
 
         auto connection = [&]() -> Ref<IPC::Connection> {
@@ -1000,7 +1013,7 @@ LibWebRTCCodecs::Encoder* LibWebRTCCodecs::createEncoderInternal(WebCore::VideoC
 
         {
             Locker locker { m_encodersConnectionLock };
-            createRemoteEncoder(*encoder, connection.get(), parameters, [identifier = encoder->identifier, callback = WTF::move(callback)](bool result) mutable {
+            createRemoteEncoder(*encoder, connection.get(), [identifier = encoder->identifier, callback = WTF::move(callback)](bool result) mutable {
                 if (!result) {
                     callback(nullptr);
                     return;
@@ -1013,7 +1026,6 @@ LibWebRTCCodecs::Encoder* LibWebRTCCodecs::createEncoderInternal(WebCore::VideoC
             setEncoderConnection(*encoder, connection.copyRef());
         }
 
-        encoder->parameters = WTF::move(parameters);
         auto encoderIdentifier = encoder->identifier;
         ASSERT(!m_encoders.contains(encoderIdentifier));
         m_encoders.add(encoderIdentifier, WTF::move(encoder));
@@ -1215,7 +1227,7 @@ static webrtc::WebKitEncodedFrameInfo toWebKitEncodedFrameInfo(const WebCore::GP
         .temporalIndex = info.temporalIndex ? static_cast<int>(*info.temporalIndex) : -1,
     };
 
-    switch (encoder.type) {
+    switch (encoder.creationInfo.codecType) {
     case WebCore::VideoCodecType::H264:
         encoder.h264BitstreamParser.parseBitstream(data);
         if (auto qp = encoder.h264BitstreamParser.lastSliceQP())
@@ -1240,7 +1252,7 @@ NODELETE static bool needsAnnexBConversion(const LibWebRTCCodecs::Encoder& encod
     if (!encoder.useAnnexB)
         return false;
 
-    switch (encoder.type) {
+    switch (encoder.creationInfo.codecType) {
     case WebCore::VideoCodecType::H264:
     case WebCore::VideoCodecType::H265:
         return true;
@@ -1303,7 +1315,7 @@ void LibWebRTCCodecs::completedEncoding(VideoEncoderIdentifier identifier, std::
 
     ASSERT(encoder->useAnnexB);
     auto webKitInfo = toWebKitEncodedFrameInfo(info, *encoder, data);
-    webrtc::encoderVideoTaskComplete(encoder->encodedImageCallback, toWebRTCCodecType(encoder->type), data.data(), data.size(), webKitInfo);
+    webrtc::encoderVideoTaskComplete(encoder->encodedImageCallback, toWebRTCCodecType(encoder->creationInfo.codecType), data.data(), data.size(), webKitInfo);
 }
 
 void LibWebRTCCodecs::setEncodingConfiguration(WebKit::VideoEncoderIdentifier identifier, std::span<const uint8_t> description, std::optional<WebCore::PlatformVideoColorSpace> colorSpace)
@@ -1318,7 +1330,7 @@ void LibWebRTCCodecs::setEncodingConfiguration(WebKit::VideoEncoderIdentifier id
 
     if (needsAnnexBConversion(*encoder)) {
         // Parameter sets are added to key frames, Annex B streams have no description.
-        if (auto parameterSets = annexBParameterSets(encoder->type, description))
+        if (auto parameterSets = annexBParameterSets(encoder->creationInfo.codecType, description))
             encoder->annexBParameterSets = WTF::move(*parameterSets);
         else
             RELEASE_LOG_ERROR(WebRTC, "LibWebRTCCodecs::setEncodingConfiguration failed getting parameter sets");
@@ -1385,7 +1397,7 @@ void LibWebRTCCodecs::clearConnection()
 
         Locker locker { m_encodersConnectionLock };
         for (auto& encoder : borrow(m_encoders).values()) {
-            createRemoteEncoder(*encoder, *connection, encoder->parameters, [](bool) { });
+            createRemoteEncoder(*encoder, *connection, [](bool) { });
             setEncoderConnection(*encoder, *connection);
         }
     });

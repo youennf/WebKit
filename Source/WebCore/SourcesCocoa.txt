@@ -747,6 +747,7 @@ platform/text/cocoa/LocalizedDateCache.mm @nonARC
 platform/text/cocoa/TextBoundaries.mm @nonARC
 platform/text/mac/TextCheckingMac.mm @nonARC
 platform/video-codecs/cocoa/GPUVideoEncoder.mm @nonARC
+platform/video-codecs/cocoa/GPUVideoEncoderCreationInfo.cpp
 platform/video-codecs/cocoa/GPUVideoEncoderVTB.mm @nonARC
 platform/video-codecs/cocoa/GPUVideoEncoderVTBH264.mm @nonARC
 platform/video-codecs/cocoa/GPUVideoEncoderVTBH265.mm @nonARC

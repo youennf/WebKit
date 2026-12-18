@@ -381,7 +381,7 @@ platform/network/cf/FormDataStreamCFNet.mm
 platform/network/cocoa/WebCoreNSURLSession.mm
 platform/sql/SQLiteDatabase.cpp
 platform/text/TextFlags.cpp
-platform/video-codecs/cocoa/GPUVideoEncoderVTBH264.mm
+platform/video-codecs/cocoa/GPUVideoEncoderCreationInfo.cpp
 rendering/AutoTableLayout.cpp
 rendering/CSSFilterRenderer.cpp
 [ iOS ] rendering/EventRegion.cpp

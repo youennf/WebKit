@@ -35,19 +35,14 @@ namespace WebCore {
 class GPUVideoEncoderVTBH264 final : public GPUVideoEncoderVTB {
     WTF_MAKE_TZONE_ALLOCATED(GPUVideoEncoderVTBH264);
 public:
-    static Ref<GPUVideoEncoderVTBH264> create(CreationInfo&&, const Vector<std::pair<String, String>>& parameters, GPUVideoEncoderCallback&&, GPUVideoEncoderDescriptionCallback&&, GPUVideoEncoderErrorCallback&&);
+    static Ref<GPUVideoEncoderVTBH264> create(CreationInfo&&, Ref<WorkQueue>&&, GPUVideoEncoderCallback&&, GPUVideoEncoderDescriptionCallback&&, GPUVideoEncoderErrorCallback&&);
 
     ~GPUVideoEncoderVTBH264() = default;
 
 private:
-    GPUVideoEncoderVTBH264(CreationInfo&&, RetainPtr<CFStringRef>&& profileLevel, uint32_t defaultBitrateBps, GPUVideoEncoderCallback&&, GPUVideoEncoderDescriptionCallback&&, GPUVideoEncoderErrorCallback&&);
+    GPUVideoEncoderVTBH264(CreationInfo&&, Ref<WorkQueue>&&, GPUVideoEncoderCallback&&, GPUVideoEncoderDescriptionCallback&&, GPUVideoEncoderErrorCallback&&);
 
     bool convertAndNotify(RetainPtr<CMSampleBufferRef>&&, GPUVideoEncoderFrameInfo&&, const PlatformVideoColorSpace&) final;
-    void configureAdditionalProperties() final;
-    uint32_t defaultBitrateBps() const final { return m_defaultBitrateBps; }
-
-    const RetainPtr<CFStringRef> m_profileLevel;
-    const uint32_t m_defaultBitrateBps;
 };
 
 }

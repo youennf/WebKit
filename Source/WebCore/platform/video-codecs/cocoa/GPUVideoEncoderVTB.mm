@@ -122,8 +122,115 @@ private:
     std::optional<MonotonicTime> m_lastUpdateTime WTF_GUARDED_BY_LOCK(m_lock);
 };
 
-GPUVideoEncoderVTB::GPUVideoEncoderVTB(CreationInfo&& creationInfo, GPUVideoEncoderCallback&& callback, GPUVideoEncoderDescriptionCallback&& descriptionCallback, GPUVideoEncoderErrorCallback&& errorCallback)
+NODELETE static CMVideoCodecType toCMVideoCodecType(VideoCodecType codecType)
+{
+    switch (codecType) {
+    case VideoCodecType::H264:
+        return kCMVideoCodecType_H264;
+    case VideoCodecType::H265:
+        return kCMVideoCodecType_HEVC;
+    case VideoCodecType::VP9:
+        return kCMVideoCodecType_VP9;
+    case VideoCodecType::AV1:
+        return kCMVideoCodecType_AV1;
+    }
+    ASSERT_NOT_REACHED();
+    return kCMVideoCodecType_HEVC;
+}
+
+static CFStringRef vtProfileLevel(GPUVideoEncoderProfileLevel profileLevel)
+{
+    switch (profileLevel) {
+    case GPUVideoEncoderProfileLevel::H264Baseline3_0:
+        return PAL::kVTProfileLevel_H264_Baseline_3_0;
+    case GPUVideoEncoderProfileLevel::H264Baseline3_1:
+        return PAL::kVTProfileLevel_H264_Baseline_3_1;
+    case GPUVideoEncoderProfileLevel::H264Baseline3_2:
+        return PAL::kVTProfileLevel_H264_Baseline_3_2;
+    case GPUVideoEncoderProfileLevel::H264Baseline4_0:
+        return PAL::kVTProfileLevel_H264_Baseline_4_0;
+    case GPUVideoEncoderProfileLevel::H264Baseline4_1:
+        return PAL::kVTProfileLevel_H264_Baseline_4_1;
+    case GPUVideoEncoderProfileLevel::H264Baseline4_2:
+        return PAL::kVTProfileLevel_H264_Baseline_4_2;
+    case GPUVideoEncoderProfileLevel::H264Baseline5_0:
+        return PAL::kVTProfileLevel_H264_Baseline_5_0;
+    case GPUVideoEncoderProfileLevel::H264Baseline5_1:
+        return PAL::kVTProfileLevel_H264_Baseline_5_1;
+    case GPUVideoEncoderProfileLevel::H264Baseline5_2:
+        return PAL::kVTProfileLevel_H264_Baseline_5_2;
+    case GPUVideoEncoderProfileLevel::H264BaselineAutoLevel:
+        return PAL::kVTProfileLevel_H264_Baseline_AutoLevel;
+    case GPUVideoEncoderProfileLevel::H264Main3_0:
+        return PAL::kVTProfileLevel_H264_Main_3_0;
+    case GPUVideoEncoderProfileLevel::H264Main3_1:
+        return PAL::kVTProfileLevel_H264_Main_3_1;
+    case GPUVideoEncoderProfileLevel::H264Main3_2:
+        return PAL::kVTProfileLevel_H264_Main_3_2;
+    case GPUVideoEncoderProfileLevel::H264Main4_0:
+        return PAL::kVTProfileLevel_H264_Main_4_0;
+    case GPUVideoEncoderProfileLevel::H264Main4_1:
+        return PAL::kVTProfileLevel_H264_Main_4_1;
+    case GPUVideoEncoderProfileLevel::H264Main4_2:
+        return PAL::kVTProfileLevel_H264_Main_4_2;
+    case GPUVideoEncoderProfileLevel::H264Main5_0:
+        return PAL::kVTProfileLevel_H264_Main_5_0;
+    case GPUVideoEncoderProfileLevel::H264Main5_1:
+        return PAL::kVTProfileLevel_H264_Main_5_1;
+    case GPUVideoEncoderProfileLevel::H264Main5_2:
+        return PAL::kVTProfileLevel_H264_Main_5_2;
+    case GPUVideoEncoderProfileLevel::H264MainAutoLevel:
+        return PAL::kVTProfileLevel_H264_Main_AutoLevel;
+    case GPUVideoEncoderProfileLevel::H264HighAutoLevel:
+        return PAL::kVTProfileLevel_H264_High_AutoLevel;
+    case GPUVideoEncoderProfileLevel::HEVCMainAutoLevel:
+        return PAL::kVTProfileLevel_HEVC_Main_AutoLevel;
+    case GPUVideoEncoderProfileLevel::HEVCMain10AutoLevel:
+        return PAL::kVTProfileLevel_HEVC_Main10_AutoLevel;
+    case GPUVideoEncoderProfileLevel::HEVCMain42210AutoLevel:
+        return PAL::kVTProfileLevel_HEVC_Main42210_AutoLevel;
+    }
+    ASSERT_NOT_REACHED();
+    return nullptr;
+}
+
+// Some HEVC profiles are not supported by all encoders, we check them upfront so that encoder creation fails.
+NODELETE static bool shouldCheckProfileLevelSupport(GPUVideoEncoderProfileLevel profileLevel)
+{
+    switch (profileLevel) {
+    case GPUVideoEncoderProfileLevel::HEVCMainAutoLevel:
+    case GPUVideoEncoderProfileLevel::HEVCMain10AutoLevel:
+    case GPUVideoEncoderProfileLevel::HEVCMain42210AutoLevel:
+        return true;
+    default:
+        return false;
+    }
+}
+
+bool GPUVideoEncoderVTB::isProfileLevelSupported(const CreationInfo& creationInfo)
+{
+    auto profileLevel = creationInfo.profileLevel;
+    if (!profileLevel || !shouldCheckProfileLevelSupport(*profileLevel) || creationInfo.size.isEmpty())
+        return true;
+
+    CFStringRef encoderID = nullptr;
+    CFDictionaryRef supportedProperties = nullptr;
+    if (PAL::VTCopySupportedPropertyDictionaryForEncoder(creationInfo.size.width(), creationInfo.size.height(), toCMVideoCodecType(creationInfo.codecType), encoderSpecification(false), &encoderID, &supportedProperties) != noErr)
+        return false;
+    RetainPtr adoptedEncoderID = adoptCF(encoderID);
+    RetainPtr adoptedSupportedProperties = adoptCF(supportedProperties);
+
+    RetainPtr profileLevelProperty = dynamic_cf_cast<CFDictionaryRef>(CFDictionaryGetValue(adoptedSupportedProperties, PAL::kVTCompressionPropertyKey_ProfileLevel));
+    if (!profileLevelProperty)
+        return false;
+    RetainPtr supportedValues = dynamic_cf_cast<CFArrayRef>(CFDictionaryGetValue(profileLevelProperty, PAL::kVTPropertySupportedValueListKey));
+    return supportedValues && CFArrayContainsValue(supportedValues, CFRangeMake(0, CFArrayGetCount(supportedValues)), vtProfileLevel(*profileLevel));
+}
+
+GPUVideoEncoderVTB::GPUVideoEncoderVTB(CreationInfo&& creationInfo, Ref<WorkQueue>&& workQueue, GPUVideoEncoderCallback&& callback, GPUVideoEncoderDescriptionCallback&& descriptionCallback, GPUVideoEncoderErrorCallback&& errorCallback)
     : m_creationInfo(WTF::move(creationInfo))
+    , m_queue(WTF::move(workQueue))
+    , m_profileLevel(m_creationInfo.profileLevel ? vtProfileLevel(*m_creationInfo.profileLevel) : nullptr)
     , m_callback(WTF::move(callback))
     , m_descriptionCallback(WTF::move(descriptionCallback))
     , m_errorCallback(WTF::move(errorCallback))
@@ -185,18 +292,7 @@ void GPUVideoEncoderVTB::initialize(uint16_t width, uint16_t height, unsigned st
 
 CMVideoCodecType GPUVideoEncoderVTB::codecType() const
 {
-    switch (m_creationInfo.codecType) {
-    case VideoCodecType::H264:
-        return kCMVideoCodecType_H264;
-    case VideoCodecType::H265:
-        return kCMVideoCodecType_HEVC;
-    case VideoCodecType::VP9:
-        return kCMVideoCodecType_VP9;
-    case VideoCodecType::AV1:
-        return kCMVideoCodecType_AV1;
-    }
-    ASSERT_NOT_REACHED();
-    return kCMVideoCodecType_HEVC;
+    return toCMVideoCodecType(m_creationInfo.codecType);
 }
 
 RetainPtr<CFDictionaryRef> GPUVideoEncoderVTB::encoderSpecification(bool isLowLatencyEnabled)
@@ -271,17 +367,10 @@ void GPUVideoEncoderVTB::configureCompressionSession()
         encoder->setProperty(PAL::kVTCompressionPropertyKey_BaseLayerFrameRateFraction, adoptCF(CFNumberCreate(nullptr, kCFNumberDoubleType, &baseLayerFrameRateFraction)).get());
     }
 
-    configureAdditionalProperties();
+    if (m_profileLevel)
+        encoder->setProperty(PAL::kVTCompressionPropertyKey_ProfileLevel, m_profileLevel.get());
 
     encoder->prepareToEncodeFrames();
-}
-
-void GPUVideoEncoderVTB::setProperty(CFStringRef key, CFTypeRef value)
-{
-    assertIsCurrent(queue());
-
-    if (RefPtr encoder = m_encoder)
-        encoder->setProperty(key, value);
 }
 
 void GPUVideoEncoderVTB::setEncoderBitrateBps(uint32_t bitrateBps)
@@ -289,7 +378,7 @@ void GPUVideoEncoderVTB::setEncoderBitrateBps(uint32_t bitrateBps)
     assertIsCurrent(queue());
 
     if (!bitrateBps && m_creationInfo.isLowLatencyEnabled)
-        bitrateBps = defaultBitrateBps();
+        bitrateBps = m_creationInfo.defaultBitrateBps;
     m_bitrateAdjuster->setTargetBitrateBps(bitrateBps);
     RefPtr encoder = m_encoder;
     if (!encoder)

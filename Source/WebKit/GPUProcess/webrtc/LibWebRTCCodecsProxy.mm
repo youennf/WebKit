@@ -304,61 +304,15 @@ void LibWebRTCCodecsProxy::doDecoderTask(VideoDecoderIdentifier identifier, NOES
     task(iterator->value);
 }
 
-static bool validateEncoderConfiguration(WebCore::VideoCodecType codecType, const String& codecString, bool useLowLatency, VideoEncoderScalabilityMode scalabilityMode)
-{
-    // FIXME: Further tighten checks.
-    switch (codecType) {
-    case WebCore::VideoCodecType::H264: {
-        if (scalabilityMode != VideoEncoderScalabilityMode::L1T1 && scalabilityMode != VideoEncoderScalabilityMode::L1T2)
-            return false;
-
-        if (scalabilityMode == VideoEncoderScalabilityMode::L1T2 && !useLowLatency)
-            return false;
-
-        if (!codecString.isNull()) {
-            auto parameters = parseAVCCodecParameters(codecString);
-            // Limit to High Profile, level 5.2.
-            return parameters && parameters->profileIDC <= 100 && parameters->levelIDC <= 52;
-        }
-        return true;
-    }
-    case WebCore::VideoCodecType::H265: {
-        if (scalabilityMode != VideoEncoderScalabilityMode::L1T1)
-            return false;
-
-        if (!codecString.isNull()) {
-            auto parameters = parseHEVCCodecParameters(codecString);
-            return parameters && validateHEVCParameters(*parameters, false, false);
-        }
-        return true;
-    }
-    case WebCore::VideoCodecType::VP9:
-    case WebCore::VideoCodecType::AV1:
-        break;
-    }
-    ASSERT_NOT_REACHED();
-    return true;
-}
-
-static constexpr int maximumEncoderDimension = 16384;
-
-static bool validateEncoderSize(WebCore::IntSize size)
-{
-    return size.width() >= 0 && size.height() >= 0 && size.width() <= maximumEncoderDimension && size.height() <= maximumEncoderDimension;
-}
-
-void LibWebRTCCodecsProxy::createEncoder(VideoEncoderIdentifier identifier, WebCore::VideoCodecType codecType, const String& codecString, const Vector<std::pair<String, String>>& parameters, bool useLowLatency, VideoEncoderScalabilityMode scalabilityMode, WebCore::IntSize size, CompletionHandler<void(bool)>&& callback)
+void LibWebRTCCodecsProxy::createEncoder(VideoEncoderIdentifier identifier, WebCore::GPUVideoEncoderCreationInfo&& creationInfo, CompletionHandler<void(bool)>&& callback)
 {
     assertIsCurrent(workQueue());
 
     MESSAGE_CHECK_COMPLETION(!m_encoders.contains(identifier), callback(false));
+    MESSAGE_CHECK_COMPLETION(creationInfo.isValid(), callback(false));
 
+    auto codecType = creationInfo.codecType;
     if (codecType != WebCore::VideoCodecType::H264 && codecType != WebCore::VideoCodecType::H265) {
-        callback(false);
-        return;
-    }
-
-    if (!validateEncoderConfiguration(codecType, codecString, useLowLatency, scalabilityMode) || !validateEncoderSize(size)) {
         callback(false);
         return;
     }
@@ -376,13 +330,8 @@ void LibWebRTCCodecsProxy::createEncoder(VideoEncoderIdentifier identifier, WebC
         connection->send(Messages::LibWebRTCCodecs::SetEncodingConfiguration { identifier, buffer, encoderColorSpace }, 0);
     };
 
-    auto encoder = WebCore::GPUVideoEncoder::create({
-        .codecType = codecType,
-        .scalabilityMode = scalabilityMode,
-        .isLowLatencyEnabled = useLowLatency,
-        .size = size,
-        .queue = workQueue()
-    }, parameters, WTF::move(newFrameBlock), WTF::move(newConfigurationBlock), WTF::move(errorBlock));
+    bool useLowLatency = creationInfo.isLowLatencyEnabled;
+    auto encoder = WebCore::GPUVideoEncoder::create(WTF::move(creationInfo), workQueue(), WTF::move(newFrameBlock), WTF::move(newConfigurationBlock), WTF::move(errorBlock));
     if (!encoder) {
         callback(false);
         return;

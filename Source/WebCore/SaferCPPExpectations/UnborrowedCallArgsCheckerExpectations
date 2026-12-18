@@ -215,8 +215,7 @@ platform/network/HTTPParsers.cpp
 platform/network/cf/FormDataStreamCFNet.mm
 platform/sql/SQLiteStatement.h
 platform/text/PlatformLocale.cpp
-platform/video-codecs/cocoa/GPUVideoEncoderVTBH264.mm
-platform/video-codecs/cocoa/GPUVideoEncoderVTBH265.mm
+platform/video-codecs/cocoa/GPUVideoEncoderCreationInfo.cpp
 rendering/AttachmentLayout.mm
 rendering/CSSFilterRenderer.cpp
 rendering/EventRegion.cpp

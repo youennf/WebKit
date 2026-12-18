@@ -30,6 +30,7 @@
 
 #include "LibWebRTCCodecs.h"
 #include "WebProcess.h"
+#include <WebCore/GPUVideoEncoder.h>
 #include <WebCore/HEVCUtilities.h>
 #include <WebCore/SharedBuffer.h>
 #include <wtf/Borrow.h>
@@ -180,6 +181,11 @@ void RemoteVideoCodecFactory::createEncoder(const String& codec, const WebCore::
         return;
     }
 
+    if (!WebCore::GPUVideoEncoderCreationInfo::isSupportedCodecString(*type, codec)) {
+        createCallback(makeUnexpected("Encoder creation failed"_s));
+        return;
+    }
+
     std::map<std::string, std::string> parameters;
     if (type == WebCore::VideoCodecType::H264) {
         if (auto position = codec.find('.');position != notFound && position != codec.length()) {
@@ -199,7 +205,7 @@ void RemoteVideoCodecFactory::createEncoder(const String& codec, const WebCore::
         }
     }
 
-    protect(WebProcess::singleton().libWebRTCCodecs())->createEncoderAndWaitUntilInitialized(*type, codec, parameters, config, [createCallback = WTF::move(createCallback), descriptionCallback = WTF::move(descriptionCallback), outputCallback = WTF::move(outputCallback)](auto* internalEncoder) mutable {
+    protect(WebProcess::singleton().libWebRTCCodecs())->createEncoderAndWaitUntilInitialized(*type, parameters, config, [createCallback = WTF::move(createCallback), descriptionCallback = WTF::move(descriptionCallback), outputCallback = WTF::move(outputCallback)](auto* internalEncoder) mutable {
         if (!internalEncoder) {
             createCallback(makeUnexpected("Encoder creation failed"_s));
             return;

@@ -43,7 +43,7 @@ public:
     ~GPUVideoEncoderVTB();
 
 protected:
-    GPUVideoEncoderVTB(CreationInfo&&, GPUVideoEncoderCallback&&, GPUVideoEncoderDescriptionCallback&&, GPUVideoEncoderErrorCallback&&);
+    GPUVideoEncoderVTB(CreationInfo&&, Ref<WorkQueue>&&, GPUVideoEncoderCallback&&, GPUVideoEncoderDescriptionCallback&&, GPUVideoEncoderErrorCallback&&);
 
     void notifyEncodedFrame(std::span<const uint8_t>, const GPUVideoEncoderFrameInfo&);
     void notifyDescriptionIfNeeded(CMSampleBufferRef, CFStringRef atomName, const PlatformVideoColorSpace&);
@@ -51,13 +51,11 @@ protected:
     void notifyFrameDropped();
 
     virtual bool convertAndNotify(RetainPtr<CMSampleBufferRef>&&, GPUVideoEncoderFrameInfo&&, const PlatformVideoColorSpace&) = 0;
-    virtual void configureAdditionalProperties() { }
-    virtual uint32_t defaultBitrateBps() const { return 0; }
-    void setProperty(CFStringRef, CFTypeRef);
 
-    WorkQueue& queue() LIFETIME_BOUND { return m_creationInfo.queue; }
+    WorkQueue& queue() LIFETIME_BOUND { return m_queue; }
 
     static RetainPtr<CFDictionaryRef> encoderSpecification(bool isLowLatencyEnabled);
+    static bool isProfileLevelSupported(const CreationInfo&);
     static std::optional<Vector<uint8_t>> toVector(CMSampleBufferRef);
 
 private:
@@ -72,6 +70,8 @@ private:
     NODELETE CMVideoCodecType codecType() const;
 
     const CreationInfo m_creationInfo;
+    const Ref<WorkQueue> m_queue;
+    const RetainPtr<CFStringRef> m_profileLevel;
     const GPUVideoEncoderCallback m_callback;
     const GPUVideoEncoderDescriptionCallback m_descriptionCallback;
     const GPUVideoEncoderErrorCallback m_errorCallback;

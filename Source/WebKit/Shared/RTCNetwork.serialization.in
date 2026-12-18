@@ -84,6 +84,44 @@ header: <WebCore/GPUVideoEncoder.h>
     int qp;
     std::optional<uint8_t> temporalIndex;
 };
+
+header: <WebCore/GPUVideoEncoder.h>
+enum class WebCore::GPUVideoEncoderProfileLevel : uint8_t {
+    H264Baseline3_0,
+    H264Baseline3_1,
+    H264Baseline3_2,
+    H264Baseline4_0,
+    H264Baseline4_1,
+    H264Baseline4_2,
+    H264Baseline5_0,
+    H264Baseline5_1,
+    H264Baseline5_2,
+    H264BaselineAutoLevel,
+    H264Main3_0,
+    H264Main3_1,
+    H264Main3_2,
+    H264Main4_0,
+    H264Main4_1,
+    H264Main4_2,
+    H264Main5_0,
+    H264Main5_1,
+    H264Main5_2,
+    H264MainAutoLevel,
+    H264HighAutoLevel,
+    HEVCMainAutoLevel,
+    HEVCMain10AutoLevel,
+    HEVCMain42210AutoLevel,
+};
+
+header: <WebCore/GPUVideoEncoder.h>
+[CustomHeader] struct WebCore::GPUVideoEncoderCreationInfo {
+    WebCore::VideoCodecType codecType;
+    std::optional<WebCore::GPUVideoEncoderProfileLevel> profileLevel;
+    uint32_t defaultBitrateBps;
+    WebCore::VideoEncoderScalabilityMode scalabilityMode;
+    bool isLowLatencyEnabled;
+    WebCore::IntSize size;
+};
 #endif
 
 #endif

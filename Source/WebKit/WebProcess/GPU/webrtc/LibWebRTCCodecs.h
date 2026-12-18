@@ -37,6 +37,7 @@
 #include "VideoDecoderIdentifier.h"
 #include "VideoEncoderIdentifier.h"
 #include "WorkQueueMessageReceiver.h"
+#include <WebCore/GPUVideoEncoder.h>
 #include <WebCore/H264Utilities.h>
 #include <WebCore/HEVCUtilities.h>
 #include <WebCore/IntSize.h>
@@ -160,14 +161,10 @@ public:
     struct Encoder {
         WTF_MAKE_TZONE_ALLOCATED(Encoder);
     public:
-        explicit Encoder(VideoEncoderIdentifier identifier, WebCore::VideoCodecType type, const String& codec, bool useAnnexB, bool isRealtime, WebCore::VideoEncoderScalabilityMode scalabilityMode, WebCore::IntSize size)
+        explicit Encoder(VideoEncoderIdentifier identifier, WebCore::GPUVideoEncoderCreationInfo&& creationInfo, bool useAnnexB)
             : identifier(identifier)
-            , type(type)
-            , codec(codec.isolatedCopy())
+            , creationInfo(WTF::move(creationInfo))
             , useAnnexB(useAnnexB)
-            , isRealtime(isRealtime)
-            , scalabilityMode(scalabilityMode)
-            , size(size)
         {
         }
 
@@ -182,14 +179,9 @@ public:
         };
 
         const VideoEncoderIdentifier identifier;
-        const WebCore::VideoCodecType type;
-        const String codec;
+        const WebCore::GPUVideoEncoderCreationInfo creationInfo;
         const bool useAnnexB { true };
-        const bool isRealtime { true };
-        const WebCore::VideoEncoderScalabilityMode scalabilityMode { WebCore::VideoEncoderScalabilityMode::L1T1 };
-        const WebCore::IntSize size;
 
-        Vector<std::pair<String, String>> parameters;
         std::optional<EncoderInitializationData> initializationData;
         Vector<PendingFrame> pendingFrames;
         void* encodedImageCallback WTF_GUARDED_BY_LOCK(encodedImageCallbackLock) { nullptr };
@@ -207,7 +199,7 @@ public:
 
     Encoder* createEncoder(WebCore::VideoCodecType, const std::map<std::string, std::string>&);
 #if ENABLE(WEB_CODECS)
-    void createEncoderAndWaitUntilInitialized(WebCore::VideoCodecType, const String& codec, const std::map<std::string, std::string>&, const WebCore::VideoEncoder::Config&, Function<void(Encoder*)>&&);
+    void createEncoderAndWaitUntilInitialized(WebCore::VideoCodecType, const std::map<std::string, std::string>&, const WebCore::VideoEncoder::Config&, Function<void(Encoder*)>&&);
 #endif
     int32_t releaseEncoder(Encoder&);
     int32_t initializeEncoder(Encoder&, uint16_t width, uint16_t height, unsigned startBitrate, unsigned maxBitrate, unsigned minBitrate, uint32_t maxFramerate);
@@ -275,7 +267,7 @@ private:
     template<typename Buffer> bool copySharedVideoFrame(LibWebRTCCodecs::Encoder&, IPC::Connection&, Buffer&&);
 
     Decoder* createDecoderInternal(WebCore::VideoCodecType, const String& codec, bool isAnnexB, std::optional<WebCore::PlatformVideoColorSpace>&& colorSpaceOverride, WebCore::VideoFrameRotation, bool isMirrored, Function<void(Decoder(*))>&&);
-    Encoder* createEncoderInternal(WebCore::VideoCodecType, const String& codec, const std::map<std::string, std::string>&, bool isRealtime, bool useAnnexB, WebCore::VideoEncoderScalabilityMode, WebCore::IntSize, Function<void(Encoder*)>&&);
+    Encoder* createEncoderInternal(WebCore::VideoCodecType, const std::map<std::string, std::string>&, bool isRealtime, bool useAnnexB, WebCore::VideoEncoderScalabilityMode, WebCore::IntSize, Function<void(Encoder*)>&&);
     template<typename Frame> RefPtr<FramePromise> encodeFrameInternal(Encoder&, const Frame&, bool shouldEncodeAsKeyFrame, WebCore::VideoFrameRotation, bool isMirrored, MediaTime, int64_t timestamp, std::optional<uint64_t> duration);
     template<typename Frame> RefPtr<FramePromise> encodeFrameInternalWithLock(Encoder&, const Frame&, bool shouldEncodeAsKeyFrame, WebCore::VideoFrameRotation, bool isMirrored, MediaTime, int64_t timestamp, std::optional<uint64_t> duration) WTF_REQUIRES_LOCK(m_encodersConnectionLock);
 
