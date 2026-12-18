@@ -30,6 +30,7 @@
 #include "GPUVideoEncoder.h"
 #include <CoreMedia/CMFormatDescription.h>
 #include <wtf/Lock.h>
+#include <wtf/TZoneMalloc.h>
 
 typedef struct opaqueCMSampleBuffer *CMSampleBufferRef;
 
@@ -38,19 +39,20 @@ namespace WebCore {
 class GPUVideoEncoderBitrateAdjuster;
 class VideoEncoderVTBSession;
 
-class GPUVideoEncoderVTB : public GPUVideoEncoder {
+class GPUVideoEncoderVTB final : public GPUVideoEncoder {
+    WTF_MAKE_TZONE_ALLOCATED(GPUVideoEncoderVTB);
 public:
+    static RefPtr<GPUVideoEncoderVTB> create(CreationInfo&&, Ref<WorkQueue>&&, GPUVideoEncoderCallback&&, GPUVideoEncoderDescriptionCallback&&, GPUVideoEncoderErrorCallback&&);
     ~GPUVideoEncoderVTB();
 
-protected:
+private:
     GPUVideoEncoderVTB(CreationInfo&&, Ref<WorkQueue>&&, GPUVideoEncoderCallback&&, GPUVideoEncoderDescriptionCallback&&, GPUVideoEncoderErrorCallback&&);
 
-    void notifyEncodedFrame(std::span<const uint8_t>, const GPUVideoEncoderFrameInfo&);
-    void notifyDescriptionIfNeeded(CMSampleBufferRef, CFStringRef atomName, const PlatformVideoColorSpace&);
-    void notifyError();
-    void notifyFrameDropped();
-
-    virtual bool convertAndNotify(RetainPtr<CMSampleBufferRef>&&, GPUVideoEncoderFrameInfo&&, const PlatformVideoColorSpace&) = 0;
+    // GPUVideoEncoder
+    void initialize(uint16_t width, uint16_t height, unsigned startBitrate, unsigned maxBitrate, unsigned minBitrate, uint32_t maxFramerate) final;
+    void encodeFrame(CVPixelBufferRef, int64_t timeStampNs, int64_t timeStamp, std::optional<uint64_t> duration, VideoFrame::Rotation, bool isMirrored, bool isKeyframeRequired) final;
+    void setRates(uint32_t bitRate, uint32_t frameRate) final;
+    void flush() final;
 
     WorkQueue& queue() LIFETIME_BOUND { return m_queue; }
 
@@ -58,16 +60,15 @@ protected:
     static bool isProfileLevelSupported(const CreationInfo&);
     static std::optional<Vector<uint8_t>> toVector(CMSampleBufferRef);
 
-private:
-    void initialize(uint16_t width, uint16_t height, unsigned startBitrate, unsigned maxBitrate, unsigned minBitrate, uint32_t maxFramerate) final;
-    void encodeFrame(CVPixelBufferRef, int64_t timeStampNs, int64_t timeStamp, std::optional<uint64_t> duration, VideoFrame::Rotation, bool isMirrored, bool isKeyframeRequired) final;
-    void setRates(uint32_t bitRate, uint32_t frameRate) final;
-    void flush() final;
-
     bool resetCompressionSession();
     void configureCompressionSession();
     void setEncoderBitrateBps(uint32_t);
     NODELETE CMVideoCodecType codecType() const;
+
+    bool notifyEncodedSampleBuffer(CMSampleBufferRef, const GPUVideoEncoderFrameInfo&, const PlatformVideoColorSpace&);
+    void notifyDescriptionIfNeeded(CMSampleBufferRef, const PlatformVideoColorSpace&);
+    void notifyError();
+    void notifyFrameDropped();
 
     const CreationInfo m_creationInfo;
     const Ref<WorkQueue> m_queue;

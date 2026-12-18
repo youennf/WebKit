@@ -311,11 +311,8 @@ void LibWebRTCCodecsProxy::createEncoder(VideoEncoderIdentifier identifier, WebC
     MESSAGE_CHECK_COMPLETION(!m_encoders.contains(identifier), callback(false));
     MESSAGE_CHECK_COMPLETION(creationInfo.isValid(), callback(false));
 
+    // Encoder creation is attempted for any codec, VideoToolbox session creation failures are reported as encoding errors.
     auto codecType = creationInfo.codecType;
-    if (codecType != WebCore::VideoCodecType::H264 && codecType != WebCore::VideoCodecType::H265) {
-        callback(false);
-        return;
-    }
 
     auto errorBlock = [weakThis = ThreadSafeWeakPtr { *this }, identifier](bool result) {
         if (RefPtr protectedThis = weakThis.get())
@@ -364,11 +361,9 @@ NODELETE static bool validateEncoderInitializationData(WebCore::VideoCodecType c
     case WebCore::VideoCodecType::H264:
         return !useLowLatency || (width <= 7680 && height <= 4320);
     case WebCore::VideoCodecType::H265:
-        return true;
     case WebCore::VideoCodecType::VP9:
-        break;
     case WebCore::VideoCodecType::AV1:
-        break;
+        return true;
     }
     ASSERT_NOT_REACHED();
     return true;

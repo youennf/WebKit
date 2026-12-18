@@ -26,36 +26,14 @@
 #include "config.h"
 #include "GPUVideoEncoder.h"
 
-#import "GPUVideoEncoderVTBH264.h"
-#import "GPUVideoEncoderVTBH265.h"
-#import <wtf/BlockPtr.h>
-#import <wtf/StdLibExtras.h>
-#import <wtf/TZoneMallocInlines.h>
-
-#if USE(LIBWEBRTC)
-#include "LibWebRTCMacros.h"
-WTF_IGNORE_WARNINGS_IN_THIRD_PARTY_CODE_BEGIN
-#include <webrtc/webkit_sdk/WebKit/WebKitEncoder.h>
-WTF_IGNORE_WARNINGS_IN_THIRD_PARTY_CODE_END
-#endif
+#import "GPUVideoEncoderVTB.h"
 
 namespace WebCore {
 
 RefPtr<GPUVideoEncoder> GPUVideoEncoder::create(CreationInfo&& creationInfo, Ref<WorkQueue>&& workQueue, GPUVideoEncoderCallback&& callback, GPUVideoEncoderDescriptionCallback&& descriptionCallback, GPUVideoEncoderErrorCallback&& errorCallback)
 {
 #if USE(AVFOUNDATION)
-    if (creationInfo.codecType == VideoCodecType::H265) {
-        // We only support L1T1 for H265.
-        creationInfo.scalabilityMode = VideoEncoderScalabilityMode::L1T1;
-        return GPUVideoEncoderVTBH265::create(WTF::move(creationInfo), WTF::move(workQueue), WTF::move(callback), WTF::move(descriptionCallback), WTF::move(errorCallback));
-    }
-
-    if (creationInfo.codecType == VideoCodecType::H264) {
-        if (creationInfo.scalabilityMode == VideoEncoderScalabilityMode::L1T3)
-            return nullptr;
-        return GPUVideoEncoderVTBH264::create(WTF::move(creationInfo), WTF::move(workQueue), WTF::move(callback), WTF::move(descriptionCallback), WTF::move(errorCallback));
-    }
-    return nullptr;
+    return GPUVideoEncoderVTB::create(WTF::move(creationInfo), WTF::move(workQueue), WTF::move(callback), WTF::move(descriptionCallback), WTF::move(errorCallback));
 #else
     UNUSED_PARAM(creationInfo);
     UNUSED_PARAM(workQueue);

@@ -37,6 +37,7 @@
 #import <wtf/MonotonicTime.h>
 #import <wtf/Seconds.h>
 #import <wtf/StdLibExtras.h>
+#import <wtf/TZoneMallocInlines.h>
 #import <wtf/cf/TypeCastsCF.h>
 
 #import <pal/cf/CoreMediaSoftLink.h>
@@ -122,6 +123,8 @@ private:
     std::optional<MonotonicTime> m_lastUpdateTime WTF_GUARDED_BY_LOCK(m_lock);
 };
 
+WTF_MAKE_TZONE_ALLOCATED_IMPL(GPUVideoEncoderVTB);
+
 NODELETE static CMVideoCodecType toCMVideoCodecType(VideoCodecType codecType)
 {
     switch (codecType) {
@@ -194,6 +197,22 @@ static CFStringRef vtProfileLevel(GPUVideoEncoderProfileLevel profileLevel)
     return nullptr;
 }
 
+// Sample description extension atom given to the description callback. The description is empty if there is none.
+static CFStringRef descriptionAtomName(VideoCodecType codecType)
+{
+    switch (codecType) {
+    case VideoCodecType::H264:
+        return CFSTR("avcC");
+    case VideoCodecType::H265:
+        return CFSTR("hvcC");
+    case VideoCodecType::VP9:
+    case VideoCodecType::AV1:
+        return nullptr;
+    }
+    ASSERT_NOT_REACHED();
+    return nullptr;
+}
+
 // Some HEVC profiles are not supported by all encoders, we check them upfront so that encoder creation fails.
 NODELETE static bool shouldCheckProfileLevelSupport(GPUVideoEncoderProfileLevel profileLevel)
 {
@@ -227,6 +246,15 @@ bool GPUVideoEncoderVTB::isProfileLevelSupported(const CreationInfo& creationInf
     return supportedValues && CFArrayContainsValue(supportedValues, CFRangeMake(0, CFArrayGetCount(supportedValues)), vtProfileLevel(*profileLevel));
 }
 
+RefPtr<GPUVideoEncoderVTB> GPUVideoEncoderVTB::create(CreationInfo&& creationInfo, Ref<WorkQueue>&& workQueue, GPUVideoEncoderCallback&& callback, GPUVideoEncoderDescriptionCallback&& descriptionCallback, GPUVideoEncoderErrorCallback&& errorCallback)
+{
+    ASSERT(creationInfo.isValid());
+    if (!isProfileLevelSupported(creationInfo))
+        return nullptr;
+
+    return adoptRef(*new GPUVideoEncoderVTB(WTF::move(creationInfo), WTF::move(workQueue), WTF::move(callback), WTF::move(descriptionCallback), WTF::move(errorCallback)));
+}
+
 GPUVideoEncoderVTB::GPUVideoEncoderVTB(CreationInfo&& creationInfo, Ref<WorkQueue>&& workQueue, GPUVideoEncoderCallback&& callback, GPUVideoEncoderDescriptionCallback&& descriptionCallback, GPUVideoEncoderErrorCallback&& errorCallback)
     : m_creationInfo(WTF::move(creationInfo))
     , m_queue(WTF::move(workQueue))
@@ -241,12 +269,18 @@ GPUVideoEncoderVTB::GPUVideoEncoderVTB(CreationInfo&& creationInfo, Ref<WorkQueu
 
 GPUVideoEncoderVTB::~GPUVideoEncoderVTB() = default;
 
-void GPUVideoEncoderVTB::notifyEncodedFrame(std::span<const uint8_t> data, const GPUVideoEncoderFrameInfo& info)
+bool GPUVideoEncoderVTB::notifyEncodedSampleBuffer(CMSampleBufferRef sampleBuffer, const GPUVideoEncoderFrameInfo& info, const PlatformVideoColorSpace& colorSpace)
 {
-    m_callback(data, info);
+    auto buffer = toVector(sampleBuffer);
+    if (!buffer)
+        return false;
+
+    notifyDescriptionIfNeeded(sampleBuffer, colorSpace);
+    m_callback(buffer->span(), info);
+    return true;
 }
 
-void GPUVideoEncoderVTB::notifyDescriptionIfNeeded(CMSampleBufferRef sampleBuffer, CFStringRef atomName, const PlatformVideoColorSpace& colorSpace)
+void GPUVideoEncoderVTB::notifyDescriptionIfNeeded(CMSampleBufferRef sampleBuffer, const PlatformVideoColorSpace& colorSpace)
 {
     RetainPtr formatDescription = PAL::CMSampleBufferGetFormatDescription(sampleBuffer);
 
@@ -258,8 +292,14 @@ void GPUVideoEncoderVTB::notifyDescriptionIfNeeded(CMSampleBufferRef sampleBuffe
         return;
     m_lastFormatDescription = formatDescription;
 
+    RetainPtr atomName = descriptionAtomName(m_creationInfo.codecType);
+    if (!atomName) {
+        m_descriptionCallback({ }, colorSpace);
+        return;
+    }
+
     if (RetainPtr sampleExtensionsDict = dynamic_cf_cast<CFDictionaryRef>(PAL::CMFormatDescriptionGetExtension(formatDescription, PAL::kCMFormatDescriptionExtension_SampleDescriptionExtensionAtoms))) {
-        if (RetainPtr sampleExtensions = dynamic_cf_cast<CFDataRef>(CFDictionaryGetValue(sampleExtensionsDict, atomName))) {
+        if (RetainPtr sampleExtensions = dynamic_cf_cast<CFDataRef>(CFDictionaryGetValue(sampleExtensionsDict, atomName.get()))) {
             m_descriptionCallback(unsafeMakeSpan(CFDataGetBytePtr(sampleExtensions), static_cast<size_t>(CFDataGetLength(sampleExtensions))), colorSpace);
             return;
         }
@@ -459,7 +499,7 @@ void GPUVideoEncoderVTB::encodeFrame(CVPixelBufferRef pixelBuffer, int64_t timeS
             temporalIndex = isBaseLayer ? 0 : 1;
 
         GPUVideoEncoderFrameInfo info { width, height, timeStamp, duration, captureTimeMS, isKeyframe, rotation, isMirrored, false, -1, temporalIndex };
-        if (!protectedThis->convertAndNotify(sampleBuffer, WTF::move(info), colorSpace)) {
+        if (!protectedThis->notifyEncodedSampleBuffer(sampleBuffer, info, colorSpace)) {
             protectedThis->notifyError();
             return;
         }
